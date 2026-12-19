@@ -18,6 +18,10 @@ cat > "$tmpdir/tools/uname" <<'EOF'
 #!/bin/sh
 printf 'aarch64\n'
 EOF
+cat > "$tmpdir/tools/wine" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
 cat > "$tmpdir/tools/box64" <<'EOF'
 #!/bin/sh
 {
@@ -27,10 +31,6 @@ cat > "$tmpdir/tools/box64" <<'EOF'
   printf 'PATH=%s\n' "$PATH"
   printf 'LD_LIBRARY_PATH=%s\n' "$LD_LIBRARY_PATH"
 } > "$ENGINE_LAUNCH_CAPTURE"
-EOF
-cat > "$tmpdir/tools/wine" <<'EOF'
-#!/bin/sh
-exit 0
 EOF
 chmod +x "$tmpdir/tools/uname" "$tmpdir/tools/box64" "$tmpdir/tools/wine"
 printf 'MZ' > "$tmpdir/game sample.exe"
