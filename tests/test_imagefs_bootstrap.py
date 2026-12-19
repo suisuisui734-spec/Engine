@@ -114,8 +114,13 @@ class ImageFsBootstrapTests(unittest.TestCase):
             extras = base / "extras.tzst"
             subprocess.run(["zstd", "-q", "-f", str(extras_tar), "-o", str(extras)], check=True)
             extras_digest = hashlib.sha256(extras.read_bytes()).hexdigest()
+            # A predictable sidecar used by older code must never be overwritten
+            # or removed while extracting the caller-owned archive.
+            sidecar = base / "extras.tzst.tar"
+            sidecar.write_bytes(b"user-owned-data")
             destination = base / "imagefs"
             install(archive, base_digest, destination, extras, extras_digest)
+            self.assertEqual(sidecar.read_bytes(), b"user-owned-data")
             helper = destination / "generate_interfaces_file.exe"
             self.assertEqual(helper.read_bytes(), b"helper")
             self.assertTrue(helper.stat().st_mode & 0o100)
