@@ -132,5 +132,7 @@ if [ "$ACTION" = doctor ]; then
   exit 0
 fi
 printf '[RUN] %s via Box64 + Wine/Proton\n' "$GAME"
+# Start from the game folder so relative asset/config paths resolve correctly.
+cd "$GAME_DIR"
 # The remaining positional parameters are passed without eval or re-parsing.
-exec "$BOX64" "$WINE" "$GAME" "$@"
+exec "$BOX64" "$WINE" "$GAME_NAME" "$@"
