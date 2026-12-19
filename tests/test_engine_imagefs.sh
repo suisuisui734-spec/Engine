@@ -21,6 +21,16 @@ EOF
 chmod +x "$tmpdir/mockbin/uname"
 PATH="$tmpdir/mockbin:$PATH" sh "$SCRIPT" doctor --imagefs "$tmpdir/imagefs" >/dev/null
 
+# Core ImageFS directories must not redirect outside the root through symlinks.
+mkdir -p "$tmpdir/outside-lib"
+ln -s "$tmpdir/outside-lib" "$tmpdir/symlink-imagefs-lib"
+mkdir -p "$tmpdir/unsafe-imagefs/usr/bin"
+ln -s "$tmpdir/outside-lib" "$tmpdir/unsafe-imagefs/usr/lib"
+if PATH="$tmpdir/mockbin:$PATH" sh "$SCRIPT" doctor --imagefs "$tmpdir/unsafe-imagefs" >/dev/null 2>&1; then
+  echo "symlinked ImageFS usr/lib was accepted" >&2
+  exit 1
+fi
+
 mkdir -p "$tmpdir/overlay/usr/bin"
 printf 'test-box64-payload\n' > "$tmpdir/overlay/usr/bin/box64"
 chmod 755 "$tmpdir/overlay/usr/bin/box64"

@@ -25,10 +25,10 @@ resolve_dir() {
 }
 check_imagefs() {
   root=$1
-  [ -d "$root/usr" ] || fail "ImageFS is incomplete: missing usr/."
-  [ -d "$root/usr/bin" ] || fail "ImageFS is incomplete: missing usr/bin/."
-  [ -d "$root/usr/lib" ] || fail "ImageFS is incomplete: missing usr/lib/."
-  pass "ImageFS directory structure"
+  [ -d "$root/usr" ] && [ ! -L "$root/usr" ] || fail "ImageFS is incomplete or unsafe: usr/ must be a real directory."
+  [ -d "$root/usr/bin" ] && [ ! -L "$root/usr/bin" ] || fail "ImageFS is incomplete or unsafe: usr/bin/ must be a real directory."
+  [ -d "$root/usr/lib" ] && [ ! -L "$root/usr/lib" ] || fail "ImageFS is incomplete or unsafe: usr/lib/ must be a real directory."
+  pass "ImageFS directory structure (real usr, usr/bin and usr/lib directories)"
 }
 check_prefix_links() {
   root=$1

@@ -74,9 +74,9 @@ abspath() {
 }
 IMAGEFS=$(abspath "$IMAGEFS")
 [ -d "$IMAGEFS" ] || fail "ImageFS directory does not exist: $IMAGEFS"
-[ -d "$IMAGEFS/usr" ] || fail "ImageFS is incomplete: missing usr/."
-[ -d "$IMAGEFS/usr/lib" ] || fail "ImageFS is incomplete: missing usr/lib/."
-[ -d "$IMAGEFS/usr/bin" ] || fail "ImageFS is incomplete: missing usr/bin/."
+[ -d "$IMAGEFS/usr" ] && [ ! -L "$IMAGEFS/usr" ] || fail "ImageFS is incomplete or unsafe: usr/ must be a real directory."
+[ -d "$IMAGEFS/usr/lib" ] && [ ! -L "$IMAGEFS/usr/lib" ] || fail "ImageFS is incomplete or unsafe: usr/lib/ must be a real directory."
+[ -d "$IMAGEFS/usr/bin" ] && [ ! -L "$IMAGEFS/usr/bin" ] || fail "ImageFS is incomplete or unsafe: usr/bin/ must be a real directory."
 pass "ImageFS directory structure"
 [ -n "$BOX64" ] || fail "Box64 path is required (--box64)."
 BOX64=$(abspath "$BOX64")
