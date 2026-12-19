@@ -10,4 +10,32 @@ if sh "$SCRIPT" doctor >/tmp/engine-doctor.out 2>&1; then
 fi
 grep -q 'ImageFS path is required' /tmp/engine-doctor.out
 rm -f /tmp/engine-doctor.out
+
+tmpdir=$(mktemp -d)
+trap 'rm -rf "$tmpdir"' EXIT HUP INT TERM
+mkdir -p "$tmpdir/imagefs/usr/bin" "$tmpdir/imagefs/usr/lib" "$tmpdir/imagefs/home" "$tmpdir/tools"
+cat > "$tmpdir/tools/uname" <<'EOF'
+#!/bin/sh
+printf 'aarch64\\n'
+EOF
+cat > "$tmpdir/tools/box64" <<'EOF'
+#!/bin/sh
+printf '<%s>\\n' "$@" > "$ENGINE_LAUNCH_CAPTURE"
+EOF
+cat > "$tmpdir/tools/wine" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+chmod +x "$tmpdir/tools/uname" "$tmpdir/tools/box64" "$tmpdir/tools/wine"
+printf 'MZ' > "$tmpdir/game sample.exe"
+PATH="$tmpdir/tools:$PATH" ENGINE_LAUNCH_CAPTURE="$tmpdir/capture" sh "$SCRIPT" launch \
+  --imagefs "$tmpdir/imagefs" \
+  --box64 "$tmpdir/tools/box64" \
+  --wine "$tmpdir/tools/wine" \
+  --game "$tmpdir/game sample.exe" \
+  --display :0 -- "argument one" "argument two" >/dev/null
+grep -Fx '<wine>' "$tmpdir/capture" >/dev/null
+grep -Fx '<game sample.exe>' "$tmpdir/capture" >/dev/null
+grep -Fx '<argument one>' "$tmpdir/capture" >/dev/null
+grep -Fx '<argument two>' "$tmpdir/capture" >/dev/null
 echo "Engine launcher checks passed."
