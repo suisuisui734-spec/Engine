@@ -48,7 +48,7 @@ def validate_elf64_architecture(path: Path, expected_machine: int, label: str) -
             header = stream.read(20)
     except OSError as exc:
         raise BuildError(f"Cannot read {label} ELF header at {path}: {exc}") from exc
-    if len(header) < 20 or header[:4] != b"\\x7fELF":
+    if len(header) < 20 or header[:4] != b"\x7fELF":
         raise BuildError(f"{label} is not a valid ELF executable: {path}")
     if header[4] != 2:
         raise BuildError(f"{label} must be ELF64 (EI_CLASS=2): {path}")
