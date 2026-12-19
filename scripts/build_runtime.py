@@ -325,6 +325,12 @@ def stage_component_files(
         else:
             shutil.copy2(source_file, destination)
 
+        # GameNative's Box64 package uses a Bionic executable installed under
+        # ${bindir} or ${localbin}. Ensure the ARM64 launcher bit survives WCP
+        # extraction, whose tar mode may be 0660.
+        if str(spec.get("category", "")).lower() == "box64" and destination.name == "box64":
+            destination.chmod(0o755)
+
         staged.append(
             {
                 "component": str(spec["category"]),
