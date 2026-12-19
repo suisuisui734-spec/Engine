@@ -58,7 +58,7 @@ while [ "$#" -gt 0 ]; do
     --game) [ "$#" -ge 2 ] || fail "--game requires a path"; GAME=$2; shift 2 ;;
     --prefix) [ "$#" -ge 2 ] || fail "--prefix requires a path"; PREFIX=$2; shift 2 ;;
     --wine-lib) [ "$#" -ge 2 ] || fail "--wine-lib requires a path"; WINE_LIB=$2; shift 2 ;;
-    --box64-lib) [ "$#" -ge 2 ] || fail "--box64-lib requires a path"; BOX64_LIB_PATH="${BOX64_LIB_PATH:+$BOX64_LIB_PATH:}$2"; shift 2 ;;
+    --box64-lib) [ "$#" -ge 2 ] || fail "--box64-lib requires a path"; [ -d "$2" ] || fail "Box64 guest library directory does not exist: $2"; BOX64_LIB_PATH="${BOX64_LIB_PATH:+$BOX64_LIB_PATH:}$2"; shift 2 ;;
     --display) [ "$#" -ge 2 ] || fail "--display requires a value"; DISPLAY_VALUE=$2; shift 2 ;;
     --pulse) [ "$#" -ge 2 ] || fail "--pulse requires a value"; PULSE_VALUE=$2; shift 2 ;;
     --) shift; break ;;
@@ -170,7 +170,6 @@ if [ -n "$PULSE_VALUE" ]; then export PULSE_SERVER="$PULSE_VALUE"; fi
 LIB_PATH="$IMAGEFS/usr/lib:/system/lib64"
 if [ -n "$WINE_LIB" ]; then
   [ -d "$WINE_LIB" ] || fail "Wine library directory does not exist: $WINE_LIB"
-  LIB_PATH="$LIB_PATH:$WINE_LIB"
 fi
 if [ -n "${LD_LIBRARY_PATH:-}" ]; then LIB_PATH="$LIB_PATH:$LD_LIBRARY_PATH"; fi
 export LD_LIBRARY_PATH="$LIB_PATH"

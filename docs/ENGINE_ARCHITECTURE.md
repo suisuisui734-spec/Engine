@@ -64,4 +64,4 @@ The reproducible build inspects ELF64 headers before producing the runtime archi
 
 ## Host and guest library search paths
 
-The launcher keeps native Android/Bionic ARM64 locations in `LD_LIBRARY_PATH`. It builds `BOX64_LD_LIBRARY_PATH` separately from x86_64 guest-library locations found in ImageFS multiarch directories and Proton's `lib/wine/x86_64-unix` folder. Extra guest paths can be supplied with repeatable `--box64-lib` arguments or the `ENGINE_BOX64_LD_LIBRARY_PATH` environment variable. ARM64 system paths such as `/system/lib64` are never appended to Box64's x86_64 library path.
+The launcher keeps native Android/Bionic ARM64 locations in `LD_LIBRARY_PATH`. Proton's `lib` root is not appended to this native loader path because its Unix libraries are x86_64. It builds `BOX64_LD_LIBRARY_PATH` separately from x86_64 guest-library locations found in ImageFS multiarch directories and Proton's `lib/wine/x86_64-unix` folder. Extra guest paths can be supplied with repeatable `--box64-lib` arguments or the `ENGINE_BOX64_LD_LIBRARY_PATH` environment variable. ARM64 system paths such as `/system/lib64` are never appended to Box64's x86_64 library path.

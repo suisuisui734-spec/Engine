@@ -83,7 +83,7 @@ runtime/bin/engine doctor \
   --display :0
 ```
 
-The `--proton-component` option points to the extracted Proton component root; Engine resolves its `bin/wine` and `lib/` paths. The prefix installer verifies every regular prefix file against `proton-prefix-template/proton-prefix-template.sha256` and refuses to overwrite an existing prefix. The original compressed prefixPack archive is removed after extraction, while the source package and prefix archive hashes remain recorded. A working display endpoint must already be provided by the Android host. The PulseAudio endpoint can be passed with --pulse; without an audio bridge, the game may run without sound. `--box64-lib` may be repeated to add x86_64 guest library directories; Android ARM64 directories are kept out of that search path. Use launch instead of doctor only after all host bridges are working.
+The `--proton-component` option points to the extracted Proton component root; Engine resolves its `bin/wine` and `lib/` paths. The prefix installer verifies every regular prefix file against `proton-prefix-template/proton-prefix-template.sha256` and refuses to overwrite an existing prefix. The original compressed prefixPack archive is removed after extraction, while the source package and prefix archive hashes remain recorded. A working display endpoint must already be provided by the Android host. The PulseAudio endpoint can be passed with --pulse; without an audio bridge, the game may run without sound. `--box64-lib` may be repeated to add x86_64 guest library directories; Android ARM64 directories are kept in `LD_LIBRARY_PATH` and Proton x86_64 libraries are kept out of the native loader path. Use launch instead of doctor only after all host bridges are working.
 
 ## Sources and licensing
 

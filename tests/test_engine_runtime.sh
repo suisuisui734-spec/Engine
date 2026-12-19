@@ -75,8 +75,21 @@ PATH="$tmpdir/tools:$PATH" ENGINE_LAUNCH_CAPTURE="$tmpdir/proton-capture" sh "$S
   --game "$tmpdir/game sample.exe" \
   --display :0 >/dev/null
 grep -Fx "<$tmpdir/proton/bin/wine>" "$tmpdir/proton-capture" >/dev/null
-grep -Fq "$tmpdir/proton/lib" "$tmpdir/proton-capture"
 grep -Fq "$tmpdir/proton/lib/wine/x86_64-unix" "$tmpdir/proton-capture"
+if grep -Fq "LD_LIBRARY_PATH=$tmpdir/imagefs/usr/lib:/system/lib64:$tmpdir/proton/lib" "$tmpdir/proton-capture"; then
+  echo "x86_64 Proton libraries were incorrectly added to native ARM64 LD_LIBRARY_PATH" >&2
+  exit 1
+fi
+if sh "$SCRIPT" doctor \\
+  --imagefs "$tmpdir/imagefs" \\
+  --box64 "$tmpdir/tools/box64" \\
+  --wine "$tmpdir/tools/wine" \\
+  --box64-lib "$tmpdir/missing-x86-libs" \\
+  --game "$tmpdir/game sample.exe" \\
+  --display :0 >/dev/null 2>&1; then
+  echo "missing explicit Box64 library directory was accepted" >&2
+  exit 1
+fi
 
 if sh "$SCRIPT" doctor \
   --imagefs "$tmpdir/imagefs" \
