@@ -60,7 +60,7 @@ Build outputs are written to dist/. Binary third-party components are downloaded
 
 ## Launcher interface
 
-After preparing a compatible ImageFS, copy the contents of runtime/imagefs-overlay/ into its root. First validate the separately prepared ImageFS and install only the files listed in the overlay manifest:
+After preparing a compatible ImageFS, validate it and install the files listed in the overlay manifest with the bundled installer:
 
 ```sh
 runtime/bin/engine-imagefs doctor --imagefs /path/to/imagefs
