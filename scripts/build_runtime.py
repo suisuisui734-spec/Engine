@@ -690,6 +690,13 @@ def build(profile_path: Path, output_dir: Path) -> Path:
         shutil.copy2(imagefs_installer_source, imagefs_installer)
         imagefs_installer.chmod(imagefs_installer.stat().st_mode | 0o111)
 
+        imagefs_bootstrap_source = Path(__file__).with_name("engine_imagefs_bootstrap.py")
+        if not imagefs_bootstrap_source.is_file():
+            raise BuildError("Missing scripts/engine_imagefs_bootstrap.py ImageFS provisioning tool.")
+        imagefs_bootstrap = runtime / "bin" / "engine-imagefs-bootstrap"
+        shutil.copy2(imagefs_bootstrap_source, imagefs_bootstrap)
+        imagefs_bootstrap.chmod(imagefs_bootstrap.stat().st_mode | 0o111)
+
         licenses = runtime / "licenses" / "gamenative"
         licenses.mkdir(parents=True, exist_ok=True)
         (licenses / "LICENSE").write_bytes(fetch_upstream_text("LICENSE"))
@@ -713,8 +720,11 @@ def build(profile_path: Path, output_dir: Path) -> Path:
             "upstream_source_file": "app/src/main/java/app/gamenative/service/SteamService.kt",
             "sha256": None,
             "sha256_published_in_pinned_source": False,
-            "download_and_install_implemented": False,
-            "note": "Do not bundle or install this archive as verified until an authoritative digest and extraction provenance are available.",
+            "download_and_install_implemented": True,
+            "bootstrap_tool_included": True,
+            "bootstrap_tool": "bin/engine-imagefs-bootstrap",
+            "integrity_mode": "https-tls-only-upstream-no-published-sha256",
+            "note": "The bundled bootstrap tool can download and extract the base and extras over allow-listed HTTPS, records locally computed hashes and provenance, and explicitly does not claim an independent publisher SHA-256 signature.",
             "companion_payloads": [
                 {
                     "filename": "redirect.tzst",
@@ -749,6 +759,7 @@ def build(profile_path: Path, output_dir: Path) -> Path:
 Included:
 - runtime/bin/engine: POSIX preflight and Box64 + Wine/Proton launcher.
 - runtime/bin/engine-imagefs: verified ImageFS overlay, prefix, and Proton component-link installer.
+- runtime/bin/engine-imagefs-bootstrap: Bionic ImageFS base/extras downloader and safe extractor (requires Python 3.12+ and zstd on the provisioning host).
 - runtime/imagefs-overlay and imagefs-overlay.sha256: resolved target files and hashes.
 - runtime/components: pinned upstream component packages and profile metadata.
 - Build validates Box64 as ELF64 AArch64 and the Proton Wine launcher as ELF64 x86_64.
@@ -760,10 +771,12 @@ Included:
 
 Not included:
 - Android APK or Android-native display/audio/input host.
-- Bionic base ImageFS, its redirect/extras companion payloads, game files, or a game-specific prefix.
+- Bionic base ImageFS and extras archive themselves (the bundled bootstrapper provisions them on demand); proprietary redirect.tzst, game files, or a game-specific prefix.
 - A promise of device compatibility or a successful game launch.
 
-Prepare a compatible Bionic ImageFS separately. The pinned upstream source metadata records primary and fallback URLs, but publishes no SHA-256 for imagefs_bionic.txz or extras.tzst; Engine therefore does not download or install them as verified components. Run
+Provision a compatible Bionic ImageFS with
+python3 runtime/bin/engine-imagefs-bootstrap --download-upstream --destination IMAGEFS.
+The bootstrapper downloads the base and extras, validates archive paths and links, extracts into staging, and atomically activates the ImageFS. The upstream publishes no independent SHA-256 for either archive, so this mode relies on allow-listed HTTPS/TLS and records local hashes and the integrity caveat in engine-imagefs-provenance.json. For stronger offline verification, supply local archives and independently trusted SHA-256 values. Then run
 runtime/bin/engine-imagefs doctor --imagefs IMAGEFS, then
 runtime/bin/engine-imagefs install-overlay --imagefs IMAGEFS
 --overlay runtime/imagefs-overlay, followed by
