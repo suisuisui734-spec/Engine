@@ -45,7 +45,6 @@ PREFIX=${WINEPREFIX:-}
 WINE_LIB=${ENGINE_WINE_LIB:-}
 DISPLAY_VALUE=${DISPLAY:-}
 PULSE_VALUE=${PULSE_SERVER:-}
-GAME_ARGS=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --imagefs) [ "$#" -ge 2 ] || fail "--imagefs requires a path"; IMAGEFS=$2; shift 2 ;;
@@ -56,7 +55,7 @@ while [ "$#" -gt 0 ]; do
     --wine-lib) [ "$#" -ge 2 ] || fail "--wine-lib requires a path"; WINE_LIB=$2; shift 2 ;;
     --display) [ "$#" -ge 2 ] || fail "--display requires a value"; DISPLAY_VALUE=$2; shift 2 ;;
     --pulse) [ "$#" -ge 2 ] || fail "--pulse requires a value"; PULSE_VALUE=$2; shift 2 ;;
-    --) shift; GAME_ARGS="$*"; break ;;
+    --) shift; break ;;
     *) fail "unknown option: $1" ;;
   esac
 done
@@ -119,10 +118,5 @@ if [ "$ACTION" = doctor ]; then
   exit 0
 fi
 printf '[RUN] %s via Box64 + Wine/Proton\n' "$GAME"
-# Keep argument boundaries intact; do not evaluate user-provided strings.
-if [ -n "$GAME_ARGS" ]; then
-  # Shell-safe argument forwarding is handled by the positional list in the
-  # normal invocation path below; this branch refuses ambiguous string parsing.
-  fail "Pass game arguments through a wrapper; this launcher currently accepts the executable only."
-fi
-exec "$BOX64" "$WINE" "$GAME"
+# The remaining positional parameters are passed without eval or re-parsing.
+exec "$BOX64" "$WINE" "$GAME" "$@"
