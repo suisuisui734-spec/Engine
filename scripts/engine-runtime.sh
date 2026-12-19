@@ -60,18 +60,28 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 [ -n "$IMAGEFS" ] || fail "ImageFS path is required (--imagefs)."
+abspath() {
+  case "$1" in
+    /*) printf '%s\\n' "$1" ;;
+    *) printf '%s/%s\\n' "$PWD" "$1" ;;
+  esac
+}
+IMAGEFS=$(abspath "$IMAGEFS")
 [ -d "$IMAGEFS" ] || fail "ImageFS directory does not exist: $IMAGEFS"
 [ -d "$IMAGEFS/usr" ] || fail "ImageFS is incomplete: missing usr/."
 [ -d "$IMAGEFS/usr/lib" ] || fail "ImageFS is incomplete: missing usr/lib/."
 [ -d "$IMAGEFS/usr/bin" ] || fail "ImageFS is incomplete: missing usr/bin/."
 pass "ImageFS directory structure"
 [ -n "$BOX64" ] || fail "Box64 path is required (--box64)."
+BOX64=$(abspath "$BOX64")
 [ -x "$BOX64" ] || fail "Box64 is missing or not executable: $BOX64"
 pass "Box64 executable"
 [ -n "$WINE" ] || fail "Wine/Proton launcher path is required (--wine)."
+WINE=$(abspath "$WINE")
 [ -x "$WINE" ] || fail "Wine/Proton launcher is missing or not executable: $WINE"
 pass "Wine/Proton launcher"
 [ -n "$GAME" ] || fail "Windows executable path is required (--game)."
+GAME=$(abspath "$GAME")
 [ -f "$GAME" ] || fail "Game executable does not exist: $GAME"
 [ -r "$GAME" ] || fail "Game executable is not readable: $GAME"
 case "$GAME" in
@@ -79,6 +89,8 @@ case "$GAME" in
   *) warn "Game path does not end in .exe; continuing because some launch targets use wrappers." ;;
 esac
 pass "Game executable"
+GAME_DIR=$(CDPATH= cd -P "$(dirname "$GAME")" && pwd)
+GAME_NAME=$(basename "$GAME")
 HOST_ARCH=$(uname -m 2>/dev/null || printf unknown)
 case "$HOST_ARCH" in
   aarch64|arm64) pass "ARM64 host ($HOST_ARCH)" ;;
@@ -90,6 +102,8 @@ if [ -z "$PULSE_VALUE" ]; then
   warn "No PulseAudio endpoint configured; game audio will not be available unless the host supplies another audio bridge."
 fi
 [ -n "$PREFIX" ] || PREFIX="$IMAGEFS/home/xuser/.wine"
+PREFIX=$(abspath "$PREFIX")
+if [ -n "$WINE_LIB" ]; then WINE_LIB=$(abspath "$WINE_LIB"); fi
 mkdir -p "$PREFIX" "$IMAGEFS/home/xuser" "$IMAGEFS/tmp"
 export HOME="$IMAGEFS/home/xuser"
 export USER=xuser
