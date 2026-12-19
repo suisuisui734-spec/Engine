@@ -240,6 +240,83 @@ def directory_size(path: Path) -> int:
     return total
 
 
+def fetch_upstream_text(path: str, limit: int = 16 * 1024 * 1024) -> bytes:
+    url = (
+        "https://raw.githubusercontent.com/utkarshdalal/GameNative/"
+        + GAME_NATIVE_REF
+        + "/"
+        + path.lstrip("/")
+    )
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(request, timeout=45) as response:
+            data = response.read(limit + 1)
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise BuildError(f"Could not fetch upstream notice {path}: {exc}") from exc
+    if len(data) > limit:
+        raise BuildError(f"Upstream notice is unexpectedly large: {path}")
+    if not data:
+        raise BuildError(f"Upstream notice is empty: {path}")
+    return data
+
+
+def stage_component_files(
+    component_dir: Path,
+    overlay_dir: Path,
+    spec: dict[str, Any],
+) -> list[dict[str, str]]:
+    """Apply WCP profile source->target mappings into a separate ImageFS overlay."""
+    profile_path = component_dir / "profile.json"
+    package_profile = json.loads(profile_path.read_text(encoding="utf-8"))
+    files = package_profile.get("files", [])
+    if not isinstance(files, list):
+        raise BuildError(f"Malformed file list in {spec['category']}/{spec['id']}.")
+
+    staged: list[dict[str, str]] = []
+    component_root = component_dir.resolve(strict=True)
+    overlay_root = overlay_dir.resolve()
+    for entry in files:
+        source = entry.get("source")
+        target = entry.get("target")
+        if not isinstance(source, str) or not isinstance(target, str):
+            raise BuildError(f"Malformed source/target mapping in {spec['category']}/{spec['id']}.")
+        source_rel = PurePosixPath(source)
+        target_rel = PurePosixPath(target.lstrip("/"))
+        if source_rel.is_absolute() or ".." in source_rel.parts:
+            raise BuildError(f"Unsafe component source path: {source}")
+        if target_rel.is_absolute() or not target_rel.parts or ".." in target_rel.parts:
+            raise BuildError(f"Unsafe component target path: {target}")
+
+        source_file = (component_dir / Path(*source_rel.parts)).resolve(strict=True)
+        try:
+            source_file.relative_to(component_root)
+        except ValueError as exc:
+            raise BuildError(f"Component source escapes package directory: {source}") from exc
+        if not source_file.is_file():
+            raise BuildError(f"Mapped source is not a regular file: {source}")
+
+        destination = overlay_root.joinpath(*target_rel.parts)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if destination.exists():
+            if not destination.is_file() or sha256_file(destination) != sha256_file(source_file):
+                raise BuildError(
+                    f"Conflicting component target {target}; refusing silent overwrite."
+                )
+        else:
+            shutil.copy2(source_file, destination)
+
+        staged.append(
+            {
+                "component": str(spec["category"]),
+                "component_id": str(spec["id"]),
+                "source": source,
+                "target": target_rel.as_posix(),
+                "sha256": sha256_file(destination),
+            }
+        )
+    return staged
+
+
 def write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -281,11 +358,20 @@ def build(profile_path: Path, output_dir: Path) -> Path:
             is_profiled = spec.get("format") != "tzst"
             internal_version = None
             internal_code = None
+            staged_files: list[dict[str, str]] = []
+            package_profile: dict[str, Any] = {}
             if is_profiled:
                 internal_version, internal_code = validate_wcp(component_dir, spec, component_id)
+                package_profile = json.loads((component_dir / "profile.json").read_text(encoding="utf-8"))
+                staged_files = stage_component_files(
+                    component_dir,
+                    runtime / "imagefs-overlay",
+                    spec,
+                )
             elif not any(component_dir.iterdir()):
                 raise BuildError(f"Extracted {category}/{component_id} is empty.")
 
+            wine_layout = package_profile.get("proton") or package_profile.get("wine")
             metadata = {
                 "category": category,
                 "manifest_id": component_id,
@@ -299,6 +385,8 @@ def build(profile_path: Path, output_dir: Path) -> Path:
                 "profile_version_name": internal_version,
                 "profile_version_code": internal_code,
                 "archive_format": "tar.zst" if spec.get("format") == "tzst" else "GameNative WCP tar",
+                "wine_layout": wine_layout if isinstance(wine_layout, dict) else None,
+                "staged_file_count": len(staged_files),
             }
             write_json(component_dir / "engine-component.json", metadata)
             records.append(
@@ -313,32 +401,91 @@ def build(profile_path: Path, output_dir: Path) -> Path:
                 f"{size / (1024 * 1024):.1f} MiB download, sha256={digest[:16]}..."
             )
 
+        overlay = runtime / "imagefs-overlay"
+        overlay.mkdir(parents=True, exist_ok=True)
+        box64_overlay = overlay / "usr" / "bin" / "box64"
+        if not box64_overlay.is_file() or not (box64_overlay.stat().st_mode & 0o111):
+            raise BuildError(
+                "The Box64 WCP profile did not stage an executable at usr/bin/box64."
+            )
+        overlay_files = []
+        for record in records:
+            component_dir = runtime / record["relative_path"]
+            if record["category"] == "proton":
+                continue
+            profile_file = component_dir / "profile.json"
+            if profile_file.is_file():
+                package_profile = json.loads(profile_file.read_text(encoding="utf-8"))
+                for entry in package_profile.get("files", []):
+                    target = str(entry.get("target", "")).lstrip("/")
+                    overlay_file = overlay / target
+                    if overlay_file.is_file():
+                        overlay_files.append(
+                            {
+                                "component": record["category"],
+                                "component_id": record["manifest_id"],
+                                "target": target,
+                                "sha256": sha256_file(overlay_file),
+                            }
+                        )
+        write_json(runtime / "imagefs-overlay-manifest.json", {
+            "format": 1,
+            "target": "Bionic ImageFS root",
+            "files": overlay_files,
+        })
+
+        runner_source = Path(__file__).with_name("engine-runtime.sh")
+        if not runner_source.is_file():
+            raise BuildError("Missing scripts/engine-runtime.sh host launcher.")
+        runner = runtime / "bin" / "engine"
+        runner.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(runner_source, runner)
+        runner.chmod(runner.stat().st_mode | 0o111)
+
+        licenses = runtime / "licenses" / "gamenative"
+        licenses.mkdir(parents=True, exist_ok=True)
+        (licenses / "LICENSE").write_bytes(fetch_upstream_text("LICENSE"))
+        (licenses / "THIRD_PARTY_NOTICES").write_bytes(fetch_upstream_text("THIRD_PARTY_NOTICES"))
+        (licenses / "SOURCE.txt").write_text(
+            "GameNative source revision: " + GAME_NATIVE_REF + "\\n"
+            "https://github.com/utkarshdalal/GameNative\\n",
+            encoding="utf-8",
+        )
+
         runtime_profile = dict(profile)
         runtime_profile["components"] = records
         runtime_profile["upstream"]["manifest_sha256"] = manifest_sha
-        runtime_profile["package_kind"] = "runtime-component-payload"
+        runtime_profile["package_kind"] = "engine-runtime-payload-with-host-launcher"
         runtime_profile["imagefs_included"] = False
+        runtime_profile["imagefs_overlay_included"] = True
+        runtime_profile["host_launcher_included"] = True
         runtime_profile["self_booting"] = False
         write_json(runtime / "runtime-manifest.json", runtime_profile)
         bundled_profile = runtime / "profiles" / profile_path.name
         bundled_profile.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(profile_path, bundled_profile)
 
-        note = """Engine Runtime Lite — component payload
+        note = """Engine Runtime Lite — modular runtime payload
 
-This archive contains GameNative Bionic component payloads only.
-It does not contain an Android APK, launcher, game files, game prefixes,
-or the Bionic base ImageFS. A compatible host must provide those layers.
+Included:
+- runtime/bin/engine: POSIX host preflight and Box64 + Wine/Proton launcher.
+- runtime/imagefs-overlay: files mapped by upstream WCP profiles to ImageFS paths.
+- runtime/components: pinned upstream component packages and their profile metadata.
+- runtime/licenses/gamenative: upstream license and third-party notices.
 
-Mali profile:
-- Keep the Android vendor/system graphics driver.
-- Do not install Turnip (Adreno-only).
-- Probe host Vulkan before selecting DXVK or VKD3D.
-- Use a WineD3D/OpenGL path when host Vulkan is unavailable.
+Not included:
+- Android APK or Android-native display/audio/input host.
+- Bionic base ImageFS, game files, or a prebuilt game prefix.
+- A promise of device compatibility or a successful game launch.
 
-See runtime-manifest.json and each engine-component.json for provenance,
-component IDs, and SHA-256 values. Preserve all upstream profile and license
-files when extracting or redistributing these components.
+Install the overlay by copying the contents of imagefs-overlay/ into an
+already prepared Bionic ImageFS root. Then run runtime/bin/engine doctor
+with explicit --imagefs, --box64, --wine, --game, and --display paths.
+Use runtime-manifest.json and each engine-component.json for provenance.
+
+Mali policy: retain the Android vendor/system graphics stack; never use
+Turnip on Mali. Enable DXVK/VKD3D only after the host Vulkan path is verified.
+A display server is required. Audio requires a separately working host bridge.
 """
         (runtime / "README.txt").write_text(note, encoding="utf-8")
 
@@ -386,6 +533,8 @@ files when extracting or redistributing these components.
                 for row in records
             ],
             "imagefs_included": False,
+            "imagefs_overlay_included": True,
+            "host_launcher_included": True,
             "game_data_included": False,
             "apk_included": False,
         }
