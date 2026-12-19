@@ -24,7 +24,7 @@ GAME_NATIVE_MANIFEST = (
 )
 ALLOWED_DOWNLOAD_HOSTS = {"downloads.gamenative.app"}
 MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024 * 1024
-USER_AGENT = "Engine-Runtime-Lite/0.1 (+https://github.com/suisuisui734-spec/Engine)"
+USER_AGENT = "Engine-Runtime-Lite/0.2 (+https://github.com/suisuisui734-spec/Engine)"
 
 
 class BuildError(RuntimeError):
