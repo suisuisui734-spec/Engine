@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # Engine ImageFS helper: validate a base root and install hashed Engine data.
 set -eu
-VERSION="1.4.0"
+VERSION="1.5.0"
 usage() {
   cat <<'EOF'
 Engine ImageFS
@@ -81,6 +81,8 @@ if [ "$ACTION" = install-prefix ]; then
   [ -n "$TEMPLATE" ] || fail "--template is required."
   TEMPLATE=$(resolve_dir "$TEMPLATE")
   check_prefix_links "$TEMPLATE"
+  CREATE_PROTON_LINK=0
+  PROTON_LINK=""
   if [ -n "$PROTON_COMPONENT" ]; then
     PROTON_COMPONENT=$(resolve_dir "$PROTON_COMPONENT")
     PROTON_VERSION=${PROTON_COMPONENT##*/}
@@ -90,17 +92,14 @@ if [ "$ACTION" = install-prefix ]; then
     [ -x "$PROTON_COMPONENT/bin/wine" ] || fail "Proton Wine launcher is missing or not executable."
     [ -x "$PROTON_COMPONENT/bin/wineboot" ] || fail "Proton wineboot launcher is missing or not executable."
     [ ! -L "$IMAGEFS/opt" ] || fail "Refusing symlink at ImageFS opt/."
-    OPT_DIR="$IMAGEFS/opt"
-    [ -d "$OPT_DIR" ] || mkdir -p "$OPT_DIR" || fail "Cannot create ImageFS opt/."
-    PROTON_LINK="$OPT_DIR/$PROTON_VERSION"
+    PROTON_LINK="$IMAGEFS/opt/$PROTON_VERSION"
     if [ -L "$PROTON_LINK" ]; then
       [ "$(readlink "$PROTON_LINK")" = "$PROTON_COMPONENT" ] || fail "ImageFS Proton link already points elsewhere: $PROTON_LINK"
     elif [ -e "$PROTON_LINK" ]; then
       fail "ImageFS Proton link path is occupied by a non-symlink: $PROTON_LINK"
     else
-      ln -s "$PROTON_COMPONENT" "$PROTON_LINK" || fail "Cannot create ImageFS Proton link: $PROTON_LINK"
+      CREATE_PROTON_LINK=1
     fi
-    pass "Proton component linked at /opt/$PROTON_VERSION"
   fi
   PREFIX_CHECKSUMS="$TEMPLATE/proton-prefix-template.sha256"
   [ -f "$PREFIX_CHECKSUMS" ] || fail "Missing proton-prefix-template.sha256 beside the template directory."
@@ -115,7 +114,7 @@ if [ "$ACTION" = install-prefix ]; then
   fi
   TARGET="$HOME_DIR/.wine"
   [ ! -e "$TARGET" ] && [ ! -L "$TARGET" ] || fail "Wine prefix already exists; refusing to overwrite it."
-  STAGING="$HOME_DIR/.engine-prefix-staging.$"
+  STAGING="$HOME_DIR/.engine-prefix-staging.$$"
   [ ! -e "$STAGING" ] && [ ! -L "$STAGING" ] || fail "Prefix staging path already exists."
   mkdir "$STAGING" || fail "Cannot create prefix staging directory."
   cp -R -p "$TEMPLATE/.wine" "$STAGING/" || { rm -rf "$STAGING"; fail "Cannot stage Proton prefix template."; }
@@ -127,7 +126,20 @@ if [ "$ACTION" = install-prefix ]; then
     rm -rf "$STAGING"
     fail "Staged Proton prefix failed SHA-256 verification."
   fi
-  mv "$STAGING/.wine" "$TARGET" || { rm -rf "$STAGING"; fail "Cannot activate staged Proton prefix."; }
+  LINK_CREATED=0
+  if [ "$CREATE_PROTON_LINK" -eq 1 ]; then
+    [ ! -L "$IMAGEFS/opt" ] || { rm -rf "$STAGING"; fail "Refusing symlink at ImageFS opt/."; }
+    [ -d "$IMAGEFS/opt" ] || mkdir -p "$IMAGEFS/opt" || { rm -rf "$STAGING"; fail "Cannot create ImageFS opt/."; }
+    [ ! -e "$PROTON_LINK" ] && [ ! -L "$PROTON_LINK" ] || { rm -rf "$STAGING"; fail "ImageFS Proton link path became occupied: $PROTON_LINK"; }
+    ln -s "$PROTON_COMPONENT" "$PROTON_LINK" || { rm -rf "$STAGING"; fail "Cannot create ImageFS Proton link: $PROTON_LINK"; }
+    LINK_CREATED=1
+  fi
+  if ! mv "$STAGING/.wine" "$TARGET"; then
+    [ "$LINK_CREATED" -eq 0 ] || rm -f "$PROTON_LINK"
+    rm -rf "$STAGING"
+    fail "Cannot activate staged Proton prefix."
+  fi
+  if [ -n "$PROTON_LINK" ]; then pass "Proton component linked at /opt/$PROTON_VERSION"; fi
   rmdir "$STAGING" || fail "Could not clean prefix staging directory."
   [ -f "$TARGET/system.reg" ] || fail "Installed Proton prefix is incomplete."
   pass "Proton prefix template installed"

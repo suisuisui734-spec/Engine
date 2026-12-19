@@ -130,6 +130,23 @@ sh "$SCRIPT" install-prefix --imagefs "$tmpdir/proton-imagefs" --template "$tmpd
 [ -L "$tmpdir/proton-imagefs/opt/proton-11.0-3-x86_64-3" ]
 [ "$(readlink "$tmpdir/proton-imagefs/opt/proton-11.0-3-x86_64-3")" = "$tmpdir/proton-component/proton-11.0-3-x86_64-3" ]
 
+# A failed prefix checksum must not leave a Proton link behind.
+mkdir -p "$tmpdir/bad-proton-template/.wine/dosdevices" "$tmpdir/bad-proton-template/.wine/drive_c"
+printf 'bad' > "$tmpdir/bad-proton-template/.wine/system.reg"
+printf 'user' > "$tmpdir/bad-proton-template/.wine/user.reg"
+printf 'userdef' > "$tmpdir/bad-proton-template/.wine/userdef.reg"
+ln -s ../drive_c "$tmpdir/bad-proton-template/.wine/dosdevices/c:"
+ln -s / "$tmpdir/bad-proton-template/.wine/dosdevices/z:"
+printf '%064d  .wine/system.reg\n' 0 > "$tmpdir/bad-proton-template/proton-prefix-template.sha256"
+mkdir -p "$tmpdir/bad-proton-imagefs/usr/bin" "$tmpdir/bad-proton-imagefs/usr/lib"
+if sh "$SCRIPT" install-prefix --imagefs "$tmpdir/bad-proton-imagefs" --template "$tmpdir/bad-proton-template" --proton-component "$tmpdir/proton-component/proton-11.0-3-x86_64-3" >/dev/null 2>&1; then
+  echo "bad prefix checksum was accepted with Proton component" >&2
+  exit 1
+fi
+[ ! -e "$tmpdir/bad-proton-imagefs/opt/proton-11.0-3-x86_64-3" ]
+[ ! -L "$tmpdir/bad-proton-imagefs/opt/proton-11.0-3-x86_64-3" ]
+[ ! -e "$tmpdir/bad-proton-imagefs/home/xuser/.wine" ]
+
 # A correct pre-existing Proton link is accepted (idempotent).
 mkdir -p "$tmpdir/idempotent-imagefs/usr/bin" "$tmpdir/idempotent-imagefs/usr/lib" "$tmpdir/idempotent-imagefs/opt"
 ln -s "$tmpdir/proton-component/proton-11.0-3-x86_64-3" "$tmpdir/idempotent-imagefs/opt/proton-11.0-3-x86_64-3"

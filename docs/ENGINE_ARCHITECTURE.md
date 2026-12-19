@@ -77,3 +77,6 @@ Upstream `ImageFsInstaller.installGuestLibs` also deploys `redirect.tzst` from `
 ## Proton component activation
 
 The pinned upstream Bionic layout exposes the selected Proton package under `/opt/<proton-version>`. `engine-imagefs install-prefix` can create this symlink together with the default prefix using `--proton-component`. Re-running against the same target is idempotent; a link or file that points elsewhere is never replaced. The launcher verifies the link before starting the Proton component.
+
+
+The Proton ImageFS installer validates the template checksum and stages the prefix before creating the optional `/opt/<version>` component link. If activation fails, a link created by that invocation is rolled back. The staging directory uses a per-process suffix to avoid collisions.
