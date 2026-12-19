@@ -66,6 +66,34 @@ class ImageFsBootstrapTests(unittest.TestCase):
                 install(archive, digest, base / "imagefs")
             self.assertFalse((base / "escape").exists())
 
+    def test_rejects_symlink_escape(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            archive = base / "symlink.txz"
+            digest = self.make_archive(archive, {
+                "usr": ("dir", b""),
+                "usr/bin": ("symlink", b"../../outside"),
+                "usr/bin/probe": ("file", b"bad"),
+                "usr/lib": ("dir", b""),
+            })
+            with self.assertRaises(BootstrapError):
+                install(archive, digest, base / "imagefs")
+            self.assertFalse((base / "outside").exists())
+            self.assertFalse((base / "imagefs").exists())
+
+    def test_rejects_duplicate_archive_paths(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            archive = base / "duplicate.txz"
+            with tarfile.open(archive, "w:xz") as tar:
+                for payload in (b"one", b"two"):
+                    info = tarfile.TarInfo("usr/bin/probe")
+                    info.size = len(payload)
+                    tar.addfile(info, io.BytesIO(payload))
+            digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+            with self.assertRaisesRegex(BootstrapError, "Duplicate archive path"):
+                install(archive, digest, base / "imagefs")
+
     def test_refuses_existing_destination(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)

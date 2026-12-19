@@ -38,8 +38,13 @@ def validate_archive(archive: tarfile.TarFile) -> list[tarfile.TarInfo]:
     if not members or len(members) > MAX_MEMBERS:
         raise BootstrapError("Archive is empty or contains too many entries.")
     total = 0
+    seen_paths: set[str] = set()
     for member in members:
         path = PurePosixPath(member.name)
+        normalized = str(path)
+        if normalized in seen_paths:
+            raise BootstrapError(f"Duplicate archive path: {member.name}")
+        seen_paths.add(normalized)
         if path.is_absolute() or ".." in path.parts:
             raise BootstrapError(f"Unsafe archive path: {member.name}")
         if not path.parts and not member.isdir():
