@@ -168,17 +168,19 @@ def check_root(root: Path, require_extras: bool) -> None:
         if not target.is_dir() or target.is_symlink():
             raise BootstrapError(f"ImageFS is incomplete or unsafe: missing real directory {relative}/")
     if require_extras:
+        # These are the executable payloads GameNative marks executable after
+        # extracting extras.tzst. Some upstream builds omit individual helpers,
+        # so validate and chmod each one when present instead of requiring all.
         expected = (
             "generate_interfaces_file.exe",
             "Steamless/Steamless.CLI.exe",
             "opt/mono-gecko-offline/wine-mono-11.0.0-x86.msi",
         )
-        missing = [name for name in expected if not (root / name).is_file()]
-        if missing:
-            raise BootstrapError("extras.tzst is incomplete; missing: " + ", ".join(missing))
         for name in expected:
             path = root / name
-            if not path.is_symlink():
+            if path.exists() or path.is_symlink():
+                if not path.is_file() or path.is_symlink():
+                    raise BootstrapError(f"Unsafe extras payload entry: {name}")
                 path.chmod(0o755)
 
 
@@ -227,6 +229,9 @@ def install_from_upstream(destination: Path, cache_dir: Path | None = None) -> N
     parent.mkdir(parents=True, exist_ok=True)
     if destination.exists() or destination.is_symlink():
         raise BootstrapError(f"Destination already exists; refusing to overwrite: {destination}")
+    if cache_dir is not None:
+        cache_dir = cache_dir.absolute()
+        cache_dir.mkdir(parents=True, exist_ok=True)
     workspace = Path(tempfile.mkdtemp(prefix=".engine-imagefs-download-", dir=cache_dir))
     try:
         base_path = workspace / "imagefs_bionic.txz"
