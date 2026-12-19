@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # Engine - standalone runtime launcher for an already prepared Android/Bionic host.
 set -eu
-VERSION="0.2.0"
+VERSION="0.3.0"
 SELF_DIR=$(CDPATH= cd -P "$(dirname "$0")" && pwd)
 ENGINE_ROOT=$(CDPATH= cd -P "$SELF_DIR/.." && pwd)
 usage() {

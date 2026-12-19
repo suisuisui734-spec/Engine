@@ -87,14 +87,16 @@ if [ "$ACTION" = install-prefix ]; then
   fi
   TARGET="$HOME_DIR/.wine"
   [ ! -e "$TARGET" ] && [ ! -L "$TARGET" ] || fail "Wine prefix already exists; refusing to overwrite it."
-  STAGING="$HOME_DIR/.wine.engine-staging.$$"
+  STAGING="$HOME_DIR/.engine-prefix-staging.$"
   [ ! -e "$STAGING" ] && [ ! -L "$STAGING" ] || fail "Prefix staging path already exists."
-  cp -R -p "$TEMPLATE/.wine" "$STAGING" || { rm -rf "$STAGING"; fail "Cannot stage Proton prefix template."; }
+  mkdir "$STAGING" || fail "Cannot create prefix staging directory."
+  cp -R -p "$TEMPLATE/.wine" "$STAGING/" || { rm -rf "$STAGING"; fail "Cannot stage Proton prefix template."; }
   if ! check_prefix_links "$STAGING"; then
     rm -rf "$STAGING"
     fail "Staged Proton prefix failed validation."
   fi
-  mv "$STAGING" "$TARGET" || { rm -rf "$STAGING"; fail "Cannot activate staged Proton prefix."; }
+  mv "$STAGING/.wine" "$TARGET" || { rm -rf "$STAGING"; fail "Cannot activate staged Proton prefix."; }
+  rmdir "$STAGING" || fail "Could not clean prefix staging directory."
   [ -f "$TARGET/system.reg" ] || fail "Installed Proton prefix is incomplete."
   pass "Proton prefix template installed"
   printf 'Prefix path: %s\n' "$TARGET"

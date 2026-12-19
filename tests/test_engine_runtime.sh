@@ -47,4 +47,36 @@ grep -Fx '<argument two>' "$tmpdir/capture" >/dev/null
 grep -Fx "PWD=$tmpdir" "$tmpdir/capture" >/dev/null
 grep -Fx "TMPDIR=$tmpdir/imagefs/usr/tmp" "$tmpdir/capture" >/dev/null
 grep -Fq ':/system/lib64' "$tmpdir/capture"
+
+# Resolve the pinned Proton component directly from its package root.
+mkdir -p "$tmpdir/proton/bin" "$tmpdir/proton/lib"
+cat > "$tmpdir/proton/bin/wine" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+cat > "$tmpdir/proton/bin/wineboot" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+chmod +x "$tmpdir/proton/bin/wine" "$tmpdir/proton/bin/wineboot"
+PATH="$tmpdir/tools:$PATH" ENGINE_LAUNCH_CAPTURE="$tmpdir/proton-capture" sh "$SCRIPT" launch \
+  --imagefs "$tmpdir/imagefs" \
+  --box64 "$tmpdir/tools/box64" \
+  --proton-component "$tmpdir/proton" \
+  --game "$tmpdir/game sample.exe" \
+  --display :0 >/dev/null
+grep -Fx "<$tmpdir/proton/bin/wine>" "$tmpdir/proton-capture" >/dev/null
+grep -Fq "$tmpdir/proton/lib" "$tmpdir/proton-capture"
+
+if sh "$SCRIPT" doctor \
+  --imagefs "$tmpdir/imagefs" \
+  --box64 "$tmpdir/tools/box64" \
+  --wine "$tmpdir/tools/wine" \
+  --proton-component "$tmpdir/proton" \
+  --game "$tmpdir/game sample.exe" \
+  --display :0 >/dev/null 2>&1; then
+  echo "mutually exclusive Wine options were accepted" >&2
+  exit 1
+fi
+
 echo "Engine launcher checks passed."

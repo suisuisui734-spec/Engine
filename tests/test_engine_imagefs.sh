@@ -57,4 +57,36 @@ if sh "$SCRIPT" install-overlay --imagefs "$tmpdir/symlink-imagefs" --overlay "$
 fi
 [ ! -e "$tmpdir/outside/payload" ]
 
+
+# Seed the bundled prefix template without overwriting an existing prefix.
+mkdir -p "$tmpdir/prefix-template/.wine/dosdevices" "$tmpdir/prefix-template/.wine/drive_c"
+printf 'registry' > "$tmpdir/prefix-template/.wine/system.reg"
+printf 'user' > "$tmpdir/prefix-template/.wine/user.reg"
+printf 'userdef' > "$tmpdir/prefix-template/.wine/userdef.reg"
+ln -s ../drive_c "$tmpdir/prefix-template/.wine/dosdevices/c:"
+ln -s / "$tmpdir/prefix-template/.wine/dosdevices/z:"
+sh "$SCRIPT" install-prefix --imagefs "$tmpdir/imagefs" --template "$tmpdir/prefix-template" >/dev/null
+[ -f "$tmpdir/imagefs/home/xuser/.wine/system.reg" ]
+[ "$(readlink "$tmpdir/imagefs/home/xuser/.wine/dosdevices/c:")" = "../drive_c" ]
+[ "$(readlink "$tmpdir/imagefs/home/xuser/.wine/dosdevices/z:")" = "/" ]
+if sh "$SCRIPT" install-prefix --imagefs "$tmpdir/imagefs" --template "$tmpdir/prefix-template" >/dev/null 2>&1; then
+  echo "existing prefix was overwritten" >&2
+  exit 1
+fi
+
+# Unexpected links in the source template must be refused.
+mkdir -p "$tmpdir/unsafe-template/.wine/dosdevices"
+printf 'registry' > "$tmpdir/unsafe-template/.wine/system.reg"
+printf 'user' > "$tmpdir/unsafe-template/.wine/user.reg"
+printf 'userdef' > "$tmpdir/unsafe-template/.wine/userdef.reg"
+ln -s ../../../../outside "$tmpdir/unsafe-template/.wine/dosdevices/escape"
+ln -s ../drive_c "$tmpdir/unsafe-template/.wine/dosdevices/c:"
+ln -s / "$tmpdir/unsafe-template/.wine/dosdevices/z:"
+make_imagefs "$tmpdir/unsafe-imagefs"
+if sh "$SCRIPT" install-prefix --imagefs "$tmpdir/unsafe-imagefs" --template "$tmpdir/unsafe-template" >/dev/null 2>&1; then
+  echo "unsafe prefix symlink was accepted" >&2
+  exit 1
+fi
+[ ! -e "$tmpdir/unsafe-imagefs/home/xuser/.wine" ]
+
 echo "Engine ImageFS installer checks passed."
