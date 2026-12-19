@@ -553,7 +553,7 @@ def build(profile_path: Path, output_dir: Path) -> Path:
             if not relative.startswith(".wine/") or any(ch in relative for ch in "\n\r\\"):
                 raise BuildError(f"Unsupported path in generated Proton prefix: {relative!r}")
             checksum_lines.append(f"{entry['sha256']}  {relative}")
-        (runtime / "proton-prefix-template.sha256").write_text(
+        (prefix_template / "proton-prefix-template.sha256").write_text(
             "\n".join(checksum_lines) + "\n",
             encoding="utf-8",
         )
@@ -565,7 +565,7 @@ def build(profile_path: Path, output_dir: Path) -> Path:
             "source_path": prefix_pack_rel,
             "source_archive_sha256": prefix_pack_sha256,
             "expanded_template": "proton-prefix-template/.wine",
-            "checksum_file": "proton-prefix-template.sha256",
+            "checksum_file": "proton-prefix-template/proton-prefix-template.sha256",
             "original_archive_retained": False,
         }
         proton_record["extracted_bytes"] = directory_size(proton_component_dir)
@@ -653,7 +653,7 @@ def build(profile_path: Path, output_dir: Path) -> Path:
         runtime_profile["host_launcher_included"] = True
         runtime_profile["proton_prefix_template_included"] = True
         runtime_profile["proton_prefix_template"] = "proton-prefix-template/.wine"
-        runtime_profile["proton_prefix_checksums"] = "proton-prefix-template.sha256"
+        runtime_profile["proton_prefix_checksums"] = "proton-prefix-template/proton-prefix-template.sha256"
         runtime_profile["self_booting"] = False
         write_json(runtime / "runtime-manifest.json", runtime_profile)
         bundled_profile = runtime / "profiles" / profile_path.name
@@ -669,7 +669,7 @@ Included:
 - runtime/components: pinned upstream component packages and profile metadata.
 - runtime/proton-prefix-template/.wine: safely expanded default Proton prefix template.
 - runtime/proton-prefix-template-manifest.json: prefix file hashes and approved symlink metadata.
-- runtime/proton-prefix-template.sha256: device-side sha256sum verification list.
+- runtime/proton-prefix-template/proton-prefix-template.sha256: device-side sha256sum verification list.
 - The original compressed prefixPack is removed after extraction to avoid duplicate storage.
 - runtime/licenses/gamenative: upstream license and third-party notices.
 

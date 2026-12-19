@@ -37,13 +37,21 @@ Audio and display are host integrations, not features provided by Box64 or Proto
 
 1. Component payload and integrity checks — implemented in the current build workflow.
 2. Engine host preflight and launch contract — added as the runtime/bin/engine command.
-3. ImageFS overlay installation — implemented: verified file manifest, SHA-256 checks, traversal rejection, symlink-safe destination checks, and repeatable installation into an existing compatible ImageFS.
+3. ImageFS overlay and Proton prefix installation — implemented: overlay file hashes, path and symlink checks, verified prefix file hashes, and non-overwriting prefix activation.
 4. Bionic base ImageFS — pending: a separately sourced, licensed, reproducible base image. The Engine bundle does not contain one.
 5. Android host integration — pending: stable display/input/audio bridges and process lifecycle integration.
 6. Device validation — pending: cold boot, Wine initialization, x86_64 process launch, graphics, audio, input, and sustained-load tests on target Mali hardware.
 
 A successful archive build validates packaging only. It must not be described as a successful game run until the complete host integration passes on a real device.
 
-## ImageFS overlay installation contract
+## ImageFS overlay and Proton prefix installation contract
 
 The runtime bundle's `runtime/bin/engine-imagefs` command is responsible only for applying Engine's manifest-listed component overlay to a pre-existing Bionic ImageFS root. It validates each source hash, refuses unsafe relative paths and symlinked destination ancestors, preserves executable permissions, and can be run repeatedly. It does not download, create, or replace the Bionic base filesystem. Base ImageFS provenance and licensing must be resolved before Engine can be described as self-booting.
+
+The Proton prefix pack is expanded by the reproducible build, recorded in a JSON
+provenance manifest, and emitted with a sha256sum-compatible file list inside
+the template directory. The compressed prefixPack archive is removed from the
+extracted Proton component tree to avoid duplicate storage; the original WCP
+and prefix archive SHA-256 values remain recorded. Android installation checks
+every template file hash and the exact two upstream DOS-device symlinks before
+activating the default prefix.

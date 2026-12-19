@@ -78,7 +78,7 @@ if [ "$ACTION" = install-prefix ]; then
   [ -n "$TEMPLATE" ] || fail "--template is required."
   TEMPLATE=$(resolve_dir "$TEMPLATE")
   check_prefix_links "$TEMPLATE"
-  PREFIX_CHECKSUMS="$TEMPLATE/../proton-prefix-template.sha256"
+  PREFIX_CHECKSUMS="$TEMPLATE/proton-prefix-template.sha256"
   [ -f "$PREFIX_CHECKSUMS" ] || fail "Missing proton-prefix-template.sha256 beside the template directory."
   command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is required to verify the Proton prefix."
   (CDPATH= cd -P "$TEMPLATE" && sha256sum -c "$PREFIX_CHECKSUMS") >/dev/null || fail "Proton prefix template SHA-256 verification failed."

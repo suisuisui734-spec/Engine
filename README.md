@@ -20,9 +20,13 @@ The launcher/store UI, online accounts, cloud saves, game files, game prefixes, 
 The output is Engine-Runtime-Lite-arm64-bionic-mali-g57.tar.zst. Its internal layout includes:
 
 - runtime/bin/engine — Engine's POSIX preflight and launch command.
+- runtime/bin/engine-imagefs — verified ImageFS overlay and Proton prefix installer.
 - runtime/imagefs-overlay/ — files staged according to upstream WCP profile source/target mappings.
 - runtime/imagefs-overlay-manifest.json — target paths and SHA-256 values for staged files.
-- runtime/components/ — original component payloads and package profiles.
+- runtime/components/ — extracted component payloads and package profiles. The original Proton prefixPack archive is removed after extraction.
+- runtime/proton-prefix-template/.wine/ — expanded default prefix template.
+- runtime/proton-prefix-template/proton-prefix-template.sha256 — integrity list for all regular prefix files.
+- runtime/proton-prefix-template-manifest.json — prefix provenance and approved symlink metadata.
 - runtime/runtime-manifest.json — exact upstream component IDs, source hashes, and profile metadata.
 - runtime/licenses/gamenative/ — upstream GameNative license and third-party notices.
 
@@ -67,16 +71,19 @@ runtime/bin/engine-imagefs doctor --imagefs /path/to/imagefs
 runtime/bin/engine-imagefs install-overlay \
   --imagefs /path/to/imagefs \
   --overlay runtime/imagefs-overlay
+runtime/bin/engine-imagefs install-prefix \
+  --imagefs /path/to/imagefs \
+  --template runtime/proton-prefix-template
 
 runtime/bin/engine doctor \
   --imagefs /path/to/imagefs \
   --box64 /path/to/imagefs/usr/bin/box64 \
-  --wine /path/to/proton/bin/wine \
+  --proton-component runtime/components/proton/proton-11.0-3-x86_64-3 \
   --game /path/to/game.exe \
   --display :0
 ```
 
-The Wine/Proton executable path must point to the selected component's actual executable under its unpacked package directory and match the `binPath` metadata. The ImageFS overlay installer does not pretend the Proton package itself is a complete ImageFS. A working display endpoint must already be provided by the Android host. The PulseAudio endpoint can be passed with --pulse; without an audio bridge, the game may run without sound. Use launch instead of doctor only after all host bridges are working.
+The `--proton-component` option points to the extracted Proton component root; Engine resolves its `bin/wine` and `lib/` paths. The prefix installer verifies every regular prefix file against `proton-prefix-template/proton-prefix-template.sha256` and refuses to overwrite an existing prefix. The original compressed prefixPack archive is removed after extraction, while the source package and prefix archive hashes remain recorded. A working display endpoint must already be provided by the Android host. The PulseAudio endpoint can be passed with --pulse; without an audio bridge, the game may run without sound. Use launch instead of doctor only after all host bridges are working.
 
 ## Sources and licensing
 
