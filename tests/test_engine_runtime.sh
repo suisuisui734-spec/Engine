@@ -13,7 +13,8 @@ rm -f /tmp/engine-doctor.out
 
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT HUP INT TERM
-mkdir -p "$tmpdir/imagefs/usr/bin" "$tmpdir/imagefs/usr/lib" "$tmpdir/imagefs/home" "$tmpdir/tools"
+mkdir -p "$tmpdir/imagefs/usr/bin" "$tmpdir/imagefs/usr/lib" "$tmpdir/imagefs/home/xuser/.wine" "$tmpdir/tools"
+printf 'registry' > "$tmpdir/imagefs/home/xuser/.wine/system.reg"
 cat > "$tmpdir/tools/uname" <<'EOF'
 #!/bin/sh
 printf 'aarch64\n'
