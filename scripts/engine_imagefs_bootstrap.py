@@ -59,7 +59,13 @@ def download_archive(url: str, destination: Path, label: str) -> tuple[int, str,
     validate_download_url(url)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_name(destination.name + ".part")
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{destination.name}.engine-download-",
+        suffix=".part",
+        dir=destination.parent,
+    )
+    os.close(fd)
+    temporary = Path(temporary_name)
     digest = hashlib.sha256()
     count = 0
     try:
