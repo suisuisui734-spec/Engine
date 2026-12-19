@@ -33,6 +33,8 @@ The output is Engine-Runtime-Lite-arm64-bionic-mali-g57.tar.zst. Its internal la
 
 The build validates that Box64 is ELF64 AArch64 and the selected Proton Wine launcher is ELF64 x86_64. It also verifies the Wine symlink resolves inside its component package. `runtime-manifest.json` records the upstream Bionic ImageFS and companion-payload URLs as unverified external dependencies; they are not included. Conflicting component target paths are rejected instead of silently overwriting one another.
 
+The machine-readable Android host integration contract is in `docs/android-host-contract.json`; the detailed lifecycle and acceptance requirements are in `docs/ANDROID_HOST_CONTRACT.md`. The contract keeps the future APK separate from this runtime repository and defines the handoff points without pretending the Android bridges already exist.
+
 ## What is still required on Android
 
 This is not yet a self-booting game runtime. These pieces remain host requirements or follow-up implementation work:
