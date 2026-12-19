@@ -13,7 +13,7 @@ The MediaTek/Mali-G57 profile currently selects pinned upstream Bionic component
 - Proton for the Windows compatibility layer.
 - DXVK and VKD3D-Proton as optional graphics translation layers.
 
-The launcher/store UI, online accounts, cloud saves, game files, game prefixes, and Android APK are excluded. No Adreno-only Turnip driver is selected.
+The launcher/store UI, online accounts, cloud saves, game files, game-specific prefixes, and Android APK are excluded. A default Proton prefix template is included. No Adreno-only Turnip driver is selected.
 
 ## What the archive contains
 
@@ -30,7 +30,7 @@ The output is Engine-Runtime-Lite-arm64-bionic-mali-g57.tar.zst. Its internal la
 - runtime/runtime-manifest.json — exact upstream component IDs, source hashes, and profile metadata.
 - runtime/licenses/gamenative/ — upstream GameNative license and third-party notices.
 
-The build validates that Box64 is staged as an executable at usr/bin/box64. Conflicting component target paths are rejected instead of silently overwriting one another.
+The build validates that Box64 is ELF64 AArch64 and the selected Proton Wine launcher is ELF64 x86_64. It also verifies the Wine symlink resolves inside its component package. Conflicting component target paths are rejected instead of silently overwriting one another.
 
 ## What is still required on Android
 

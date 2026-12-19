@@ -19,7 +19,7 @@ Engine is an independent runtime project. Amphora Engine is only a conceptual re
            └─ VKD3D-Proton (optional; only after Vulkan probe)
                  └─ Windows game executable
 
-The bundle build obtains pinned upstream component packages, validates their metadata and archive members, produces a resolved ImageFS overlay, and ships both a host launcher and a SHA-256-verified overlay installer. The installer does not manufacture or bundle the separate Bionic base ImageFS. Engine does not claim that an Android display/audio host is present.
+The bundle build obtains pinned upstream component packages, validates their metadata, archive members, and ELF architectures (Box64 AArch64; Wine x86_64), produces a resolved ImageFS overlay, and ships a host launcher and SHA-256-verified overlay/prefix installers. The installer does not manufacture or bundle the separate Bionic base ImageFS. Engine does not claim that an Android display/audio host is present.
 
 ## Runtime boundary
 
@@ -55,3 +55,8 @@ extracted Proton component tree to avoid duplicate storage; the original WCP
 and prefix archive SHA-256 values remain recorded. Android installation checks
 every template file hash and the exact two upstream DOS-device symlinks before
 activating the default prefix.
+
+
+## Binary architecture contract
+
+The reproducible build inspects ELF64 headers before producing the runtime archive. Box64 must be little-endian AArch64 (ELF e_machine 183). The selected Proton Wine launcher must be little-endian x86_64 (e_machine 62), and its resolved symlink target must remain inside the Proton component directory. A package with the wrong ELF class, endianness, architecture, or an escaping Wine symlink is rejected before archive creation.

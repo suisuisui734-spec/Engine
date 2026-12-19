@@ -41,6 +41,28 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def validate_elf64_architecture(path: Path, expected_machine: int, label: str) -> int:
+    """Require a little-endian ELF64 executable with the requested e_machine."""
+    try:
+        with path.open("rb") as stream:
+            header = stream.read(20)
+    except OSError as exc:
+        raise BuildError(f"Cannot read {label} ELF header at {path}: {exc}") from exc
+    if len(header) < 20 or header[:4] != b"\\x7fELF":
+        raise BuildError(f"{label} is not a valid ELF executable: {path}")
+    if header[4] != 2:
+        raise BuildError(f"{label} must be ELF64 (EI_CLASS=2): {path}")
+    if header[5] != 1:
+        raise BuildError(f"{label} must be little-endian ELF (EI_DATA=1): {path}")
+    machine = int.from_bytes(header[18:20], "little")
+    if machine != expected_machine:
+        names = {62: "x86_64", 183: "AArch64"}
+        actual = names.get(machine, f"e_machine={machine}")
+        expected = names.get(expected_machine, f"e_machine={expected_machine}")
+        raise BuildError(f"{label} architecture mismatch: expected {expected}, found {actual}: {path}")
+    return machine
+
+
 def download(url: str, destination: Path) -> int:
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme != "https" or parsed.hostname not in ALLOWED_DOWNLOAD_HOSTS:
@@ -528,6 +550,28 @@ def build(profile_path: Path, output_dir: Path) -> Path:
             raise BuildError("The selected profile has no Proton component.")
         proton_component_dir = runtime / proton_record["relative_path"]
         proton_layout = proton_record.get("wine_layout") or {}
+        wine_bin_rel = proton_layout.get("binPath")
+        if not isinstance(wine_bin_rel, str) or not wine_bin_rel:
+            raise BuildError("Proton profile does not declare wine.binPath.")
+        wine_bin_path = PurePosixPath(wine_bin_rel)
+        if wine_bin_path.is_absolute() or ".." in wine_bin_path.parts:
+            raise BuildError(f"Unsafe Proton wine.binPath: {wine_bin_rel}")
+        wine_launcher = proton_component_dir.joinpath(*wine_bin_path.parts, "wine")
+        if not wine_launcher.is_file() or not os.access(wine_launcher, os.X_OK):
+            raise BuildError(f"Proton Wine launcher is missing or not executable: {wine_launcher}")
+        try:
+            wine_resolved = wine_launcher.resolve(strict=True)
+            wine_resolved.relative_to(proton_component_dir.resolve())
+        except (OSError, ValueError) as exc:
+            raise BuildError(f"Proton Wine launcher symlink escapes its component: {wine_launcher}") from exc
+        wine_machine = validate_elf64_architecture(wine_resolved, 62, "Proton Wine")
+        proton_record["wine_elf_validation"] = {
+            "path": wine_launcher.relative_to(proton_component_dir).as_posix(),
+            "resolved_path": wine_resolved.relative_to(proton_component_dir.resolve()).as_posix(),
+            "machine": "x86_64",
+            "e_machine": wine_machine,
+        }
+
         prefix_pack_rel = proton_layout.get("prefixPack")
         if not isinstance(prefix_pack_rel, str) or not prefix_pack_rel:
             raise BuildError("Proton profile does not declare wine.prefixPack.")
@@ -593,6 +637,9 @@ def build(profile_path: Path, output_dir: Path) -> Path:
                 "The Box64 WCP profile did not stage an executable at "
                 "the GameNative bindir/localbin destinations."
             )
+        box64_machine = validate_elf64_architecture(box64_overlay, 183, "Box64")
+        box64_overlay_rel = box64_overlay.relative_to(overlay).as_posix()
+
         # Build the authoritative manifest from the actual resolved overlay tree.
         # This avoids recording unresolved WCP tokens such as ${libdir} as install paths.
         overlay_files = []
@@ -654,6 +701,10 @@ def build(profile_path: Path, output_dir: Path) -> Path:
         runtime_profile["proton_prefix_template_included"] = True
         runtime_profile["proton_prefix_template"] = "proton-prefix-template/.wine"
         runtime_profile["proton_prefix_checksums"] = "proton-prefix-template/proton-prefix-template.sha256"
+        runtime_profile["elf_validation"] = {
+            "box64": {"path": box64_overlay_rel, "machine": "AArch64", "e_machine": box64_machine},
+            "proton_wine": proton_record["wine_elf_validation"],
+        }
         runtime_profile["self_booting"] = False
         write_json(runtime / "runtime-manifest.json", runtime_profile)
         bundled_profile = runtime / "profiles" / profile_path.name
@@ -667,6 +718,7 @@ Included:
 - runtime/bin/engine-imagefs: verified, path-safe ImageFS overlay installer.
 - runtime/imagefs-overlay and imagefs-overlay.sha256: resolved target files and hashes.
 - runtime/components: pinned upstream component packages and profile metadata.
+- Build validates Box64 as ELF64 AArch64 and the Proton Wine launcher as ELF64 x86_64.
 - runtime/proton-prefix-template/.wine: safely expanded default Proton prefix template.
 - runtime/proton-prefix-template-manifest.json: prefix file hashes and approved symlink metadata.
 - runtime/proton-prefix-template/proton-prefix-template.sha256: device-side sha256sum verification list.
@@ -675,15 +727,21 @@ Included:
 
 Not included:
 - Android APK or Android-native display/audio/input host.
-- Bionic base ImageFS, game files, or a prebuilt game prefix.
+- Bionic base ImageFS, game files, or a game-specific prefix.
 - A promise of device compatibility or a successful game launch.
 
 Prepare a compatible Bionic ImageFS separately. Run
 runtime/bin/engine-imagefs doctor --imagefs IMAGEFS, then
 runtime/bin/engine-imagefs install-overlay --imagefs IMAGEFS
---overlay runtime/imagefs-overlay. The installer verifies SHA-256 values,
-rejects traversal and symlink destinations, and only writes manifest-listed files.
-Then run runtime/bin/engine doctor with explicit Box64, Proton component, game, and display paths. Use runtime-manifest.json, component manifests, and proton-prefix-template-manifest.json for provenance.
+--overlay runtime/imagefs-overlay, followed by
+runtime/bin/engine-imagefs install-prefix --imagefs IMAGEFS
+--template runtime/proton-prefix-template. The overlay installer verifies
+SHA-256 values, rejects traversal and symlink destinations, and only writes
+manifest-listed files. The prefix installer verifies every regular prefix
+file and the expected DOS-device links, and refuses to overwrite an existing
+prefix. Then run runtime/bin/engine doctor with explicit Box64, Proton component,
+game, and display paths. Use runtime-manifest.json, component manifests, and
+proton-prefix-template-manifest.json for provenance.
 
 Mali policy: retain the Android vendor/system graphics stack; never use
 Turnip on Mali. Enable DXVK/VKD3D only after the host Vulkan path is verified.

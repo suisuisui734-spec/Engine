@@ -7,7 +7,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.build_runtime import BuildError, extract_proton_prefix_pack, stage_component_files
+from scripts.build_runtime import (
+    BuildError,
+    extract_proton_prefix_pack,
+    stage_component_files,
+    validate_elf64_architecture,
+)
 
 
 class StageComponentFilesTests(unittest.TestCase):
@@ -167,6 +172,45 @@ class ProtonPrefixPackTests(unittest.TestCase):
             ])
             with self.assertRaises(BuildError):
                 extract_proton_prefix_pack(pack, root / "template")
+
+
+class ElfArchitectureTests(unittest.TestCase):
+    def _write_header(self, path: Path, machine: int, elf_class: int = 2, endian: int = 1) -> None:
+        header = bytearray(20)
+        header[:4] = b"\x7fELF"
+        header[4] = elf_class
+        header[5] = endian
+        header[18:20] = machine.to_bytes(2, "little")
+        path.write_bytes(header)
+
+    def test_accepts_aarch64_box64(self):
+        with tempfile.TemporaryDirectory() as temp:
+            elf = Path(temp) / "box64"
+            self._write_header(elf, 183)
+            self.assertEqual(validate_elf64_architecture(elf, 183, "Box64"), 183)
+
+    def test_accepts_x86_64_wine(self):
+        with tempfile.TemporaryDirectory() as temp:
+            elf = Path(temp) / "wine"
+            self._write_header(elf, 62)
+            self.assertEqual(validate_elf64_architecture(elf, 62, "Proton Wine"), 62)
+
+    def test_rejects_wrong_architecture_and_class(self):
+        with tempfile.TemporaryDirectory() as temp:
+            elf = Path(temp) / "wrong-arch"
+            self._write_header(elf, 62)
+            with self.assertRaises(BuildError):
+                validate_elf64_architecture(elf, 183, "Box64")
+            self._write_header(elf, 183, elf_class=1)
+            with self.assertRaises(BuildError):
+                validate_elf64_architecture(elf, 183, "Box64")
+
+    def test_rejects_non_elf_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            elf = Path(temp) / "not-elf"
+            elf.write_bytes(b"not an executable")
+            with self.assertRaises(BuildError):
+                validate_elf64_architecture(elf, 183, "Box64")
 
 
 if __name__ == "__main__":
