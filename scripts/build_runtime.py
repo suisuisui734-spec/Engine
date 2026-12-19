@@ -193,7 +193,12 @@ def validate_wcp(
         )
     files = package_profile.get("files")
     if not isinstance(files, list) or not files:
-        raise BuildError(f"{spec['category']}/{expected_id} has no component file list.")
+        keys = sorted(package_profile.keys())
+        compact = json.dumps(package_profile, separators=(",", ":"))[:2500]
+        raise BuildError(
+            f"{spec['category']}/{expected_id} has no component file list; "
+            f"profile keys={keys}; profile preview={compact}"
+        )
     for item in files:
         source = item.get("source")
         target = item.get("target")
