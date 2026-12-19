@@ -135,12 +135,34 @@ def safe_archive_extract(archive: Path, destination: Path, work_dir: Path) -> No
                 if member.isdev() or member.isfifo():
                     raise BuildError(f"Unsupported special file in {archive.name}: {member.name}")
                 if member.issym() or member.islnk():
+                    # Symlink targets are relative to the member's parent;
+                    # hard-link targets are archive-root-relative. Permit
+                    # safe internal patterns such as bin/tool -> ../lib/tool,
+                    # but reject any target that escapes the component root.
                     link = PurePosixPath(member.linkname)
-                    if link.is_absolute() or ".." in link.parts:
+                    if link.is_absolute():
                         raise BuildError(
-                            f"Unsafe archive link in {archive.name}: "
+                            f"Absolute archive link in {archive.name}: "
                             f"{member.name} -> {member.linkname}"
                         )
+                    if member.issym():
+                        base_parts = list(PurePosixPath(member.name).parent.parts)
+                        target_parts = base_parts + list(link.parts)
+                    else:
+                        target_parts = list(link.parts)
+                    normalized_parts: list[str] = []
+                    for part in target_parts:
+                        if part in ("", "."):
+                            continue
+                        if part == "..":
+                            if not normalized_parts:
+                                raise BuildError(
+                                    f"Archive link escapes component root in {archive.name}: "
+                                    f"{member.name} -> {member.linkname}"
+                                )
+                            normalized_parts.pop()
+                        else:
+                            normalized_parts.append(part)
             if hasattr(tarfile, "data_filter"):
                 tar.extractall(destination, members=members, filter="data")
             else:
