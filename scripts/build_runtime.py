@@ -320,7 +320,9 @@ def build(profile_path: Path, output_dir: Path) -> Path:
         runtime_profile["imagefs_included"] = False
         runtime_profile["self_booting"] = False
         write_json(runtime / "runtime-manifest.json", runtime_profile)
-        shutil.copy2(profile_path, runtime / "profiles" / profile_path.name)
+        bundled_profile = runtime / "profiles" / profile_path.name
+        bundled_profile.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(profile_path, bundled_profile)
 
         note = """Engine Runtime Lite — component payload
 
