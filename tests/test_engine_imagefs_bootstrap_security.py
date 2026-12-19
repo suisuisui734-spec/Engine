@@ -51,6 +51,21 @@ class ArchiveValidationTests(unittest.TestCase):
     def test_rejects_duplicate_member(self):
         self.assert_rejected([("usr/tool", "file", b"a"), ("usr/tool", "file", b"b")])
 
+    def test_rejects_file_used_as_parent(self):
+        self.assert_rejected([
+            ("usr", "file", b"x"),
+            ("usr/bin/tool", "file", b"ELF"),
+        ])
+
+    def test_rejects_child_before_file_parent(self):
+        self.assert_rejected([
+            ("usr/bin/tool", "file", b"ELF"),
+            ("usr", "file", b"x"),
+        ])
+
+    def test_rejects_noncanonical_path_alias(self):
+        self.assert_rejected([("usr//bin/tool", "file", b"x")])
+
     def test_rejects_fifo(self):
         self.assert_rejected([("dev/fifo", "fifo", None)])
 
