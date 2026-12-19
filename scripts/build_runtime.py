@@ -281,11 +281,31 @@ def stage_component_files(
         if not isinstance(source, str) or not isinstance(target, str):
             raise BuildError(f"Malformed source/target mapping in {spec['category']}/{spec['id']}.")
         source_rel = PurePosixPath(source)
-        target_rel = PurePosixPath(target.lstrip("/"))
         if source_rel.is_absolute() or ".." in source_rel.parts:
             raise BuildError(f"Unsafe component source path: {source}")
-        if target_rel.is_absolute() or not target_rel.parts or ".." in target_rel.parts:
-            raise BuildError(f"Unsafe component target path: {target}")
+
+        # Resolve the same six path templates used by GameNative ContentsManager.
+        template_roots = {
+            "${libdir}": "usr/lib",
+            "${system32}": "home/xuser/.wine/drive_c/windows/system32",
+            "${syswow64}": "home/xuser/.wine/drive_c/windows/syswow64",
+            "${localbin}": "usr/local/bin",
+            "${bindir}": "usr/bin",
+            "${sharedir}": "usr/share",
+        }
+        target_value = target.strip()
+        resolved_target = None
+        for token, root in template_roots.items():
+            if target_value == token or target_value.startswith(token + "/"):
+                suffix = target_value[len(token):].lstrip("/")
+                resolved_target = PurePosixPath(root) / PurePosixPath(suffix)
+                break
+        if resolved_target is None:
+            target_rel = PurePosixPath(target_value.lstrip("/"))
+        else:
+            target_rel = resolved_target
+        if target_rel.is_absolute() or not target_rel.parts or ".." in target_rel.parts or any(part.startswith("$") for part in target_rel.parts):
+            raise BuildError(f"Unsafe or unsupported component target path: {target}")
 
         source_file = (component_dir / Path(*source_rel.parts)).resolve(strict=True)
         try:
@@ -403,10 +423,19 @@ def build(profile_path: Path, output_dir: Path) -> Path:
 
         overlay = runtime / "imagefs-overlay"
         overlay.mkdir(parents=True, exist_ok=True)
-        box64_overlay = overlay / "usr" / "bin" / "box64"
-        if not box64_overlay.is_file() or not (box64_overlay.stat().st_mode & 0o111):
+        box64_candidates = [
+            overlay / "usr" / "bin" / "box64",
+            overlay / "usr" / "local" / "bin" / "box64",
+        ]
+        box64_overlay = next(
+            (candidate for candidate in box64_candidates
+             if candidate.is_file() and (candidate.stat().st_mode & 0o111)),
+            None,
+        )
+        if box64_overlay is None:
             raise BuildError(
-                "The Box64 WCP profile did not stage an executable at usr/bin/box64."
+                "The Box64 WCP profile did not stage an executable at "
+                "the GameNative bindir/localbin destinations."
             )
         overlay_files = []
         for record in records:
