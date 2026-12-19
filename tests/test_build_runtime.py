@@ -10,9 +10,27 @@ from pathlib import Path
 from scripts.build_runtime import (
     BuildError,
     extract_proton_prefix_pack,
+    safe_archive_extract,
     stage_component_files,
     validate_elf64_architecture,
 )
+
+
+class SafeArchiveExtractTests(unittest.TestCase):
+    def test_strips_macos_appledouble_metadata(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive_path = root / "payload.tar"
+            with tarfile.open(archive_path, "w") as archive:
+                for name, payload in (("bin/box64", b"runtime"), ("bin/._box64", b"finder"), ("__MACOSX/._box64", b"finder")):
+                    info = tarfile.TarInfo(name)
+                    info.size = len(payload)
+                    archive.addfile(info, io.BytesIO(payload))
+            destination = root / "out"
+            safe_archive_extract(archive_path, destination, root)
+            self.assertEqual((destination / "bin/box64").read_bytes(), b"runtime")
+            self.assertFalse((destination / "bin/._box64").exists())
+            self.assertFalse((destination / "__MACOSX").exists())
 
 
 class StageComponentFilesTests(unittest.TestCase):

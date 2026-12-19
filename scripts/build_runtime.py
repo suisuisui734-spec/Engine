@@ -152,6 +152,15 @@ def safe_archive_extract(archive: Path, destination: Path, work_dir: Path) -> No
             members = tar.getmembers()
             if not members:
                 raise BuildError(f"Archive is empty: {archive.name}")
+            # Strip macOS AppleDouble sidecars: they are Finder metadata, not
+            # runtime payload, and otherwise waste space in the final bundle.
+            members = [
+                member for member in members
+                if "__MACOSX" not in PurePosixPath(member.name).parts
+                and not PurePosixPath(member.name).name.startswith("._")
+            ]
+            if not members:
+                raise BuildError(f"Archive contains no runtime files after metadata filtering: {archive.name}")
             for member in members:
                 name = PurePosixPath(member.name)
                 if name.is_absolute() or ".." in name.parts:
