@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import engine_imagefs_bootstrap as bootstrap
 from engine_imagefs_bootstrap import (BASE_URL, EXTRAS_URL, BootstrapError, install, install_from_upstream, validate_download_url)
 
 
@@ -125,6 +126,28 @@ class ImageFsBootstrapTests(unittest.TestCase):
             self.assertEqual(helper.read_bytes(), b"helper")
             self.assertTrue(helper.stat().st_mode & 0o100)
             self.assertTrue((destination / "engine-imagefs-provenance.json").is_file())
+
+    @unittest.skipUnless(shutil.which("zstd"), "zstd command is unavailable")
+    def test_zstd_decompression_is_bounded_before_tar_validation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            tar_path = base / "oversized.tar"
+            with tarfile.open(tar_path, "w") as tar:
+                payload = b"x" * 4096
+                info = tarfile.TarInfo("usr/bin/large")
+                info.size = len(payload)
+                tar.addfile(info, io.BytesIO(payload))
+            compressed = base / "oversized.tzst"
+            subprocess.run(
+                ["zstd", "-q", "-f", str(tar_path), "-o", str(compressed)],
+                check=True,
+            )
+            destination = base / "staging"
+            destination.mkdir()
+            with patch.object(bootstrap, "MAX_UNPACKED_BYTES", 64):
+                with self.assertRaisesRegex(BootstrapError, "Decompressed archive exceeds"):
+                    bootstrap.safe_extract(compressed, destination, zstd_compressed=True)
+            self.assertFalse(any(destination.iterdir()))
 
     @unittest.skipUnless(shutil.which("zstd"), "zstd command is unavailable")
     def test_upstream_download_flow_installs_both_archives_and_provenance(self):
