@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: engine-runtime-build-${{ github.ref }}
@@ -81,3 +81,20 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+
+      - name: Publish versioned runtime download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: runtime-latest
+          name: Engine Runtime Lite — ARM64 Bionic Mali-G57
+          body: |
+            Automated Engine runtime payload for the MediaTek/Mali-G57 ARM64 profile.
+
+            This release contains the runtime archive and SHA-256 checksum. It does not contain the Android APK, Bionic base ImageFS, display/audio/input bridges, or game files. Android compatibility and game launch are not claimed by a successful package build.
+          files: |
+            dist/Engine-Runtime-Lite-arm64-bionic-mali-g57.tar.zst
+            dist/Engine-Runtime-Lite-arm64-bionic-mali-g57.tar.zst.sha256
+            dist/build-summary.json
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          make_latest: false
