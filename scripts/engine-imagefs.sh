@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # Engine ImageFS helper: validate a base root and install hashed Engine data.
 set -eu
-VERSION="1.2.0"
+VERSION="1.3.0"
 usage() {
   cat <<'EOF'
 Engine ImageFS
@@ -33,6 +33,7 @@ check_imagefs() {
 check_prefix_links() {
   root=$1
   [ -d "$root/.wine" ] || fail "Proton prefix template is missing .wine/."
+  [ ! -L "$root/.wine" ] || fail "Proton prefix root must not be a symlink."
   [ -f "$root/.wine/system.reg" ] || fail "Proton prefix template is missing system.reg."
   [ -f "$root/.wine/user.reg" ] || fail "Proton prefix template is missing user.reg."
   [ -f "$root/.wine/userdef.reg" ] || fail "Proton prefix template is missing userdef.reg."
@@ -125,9 +126,26 @@ while IFS=' ' read -r expected relative extra || [ -n "${expected:-}${relative:-
   case "$expected" in *[!0-9a-f]*|'') fail "Invalid SHA-256 value for $relative." ;; esac
   [ "${#expected}" -eq 64 ] || fail "Invalid SHA-256 length for $relative."
   case "$relative" in /*|../*|*/../*|*/..|.|./*|*/./*|*//*|'') fail "Unsafe overlay target path: $relative" ;; esac
-  source_file="$OVERLAY/$relative"
-  [ -f "$source_file" ] || fail "Overlay file is missing: $relative"
-  [ ! -L "$source_file" ] || fail "Overlay source must not be a symlink: $relative"
+  # Resolve every source path component without following symlinks.
+  source_remaining=$relative
+  source_current=$OVERLAY
+  while :; do
+    case "$source_remaining" in
+      */*) source_component=\${source_remaining%%/*}; source_remaining=\${source_remaining#*/}; source_last=0 ;;
+      *) source_component=$source_remaining; source_remaining=""; source_last=1 ;;
+    esac
+    [ -n "$source_component" ] || fail "Unsafe empty overlay source component in $relative."
+    [ "$source_component" != "." ] && [ "$source_component" != ".." ] || fail "Unsafe overlay source component in $relative."
+    source_current="$source_current/$source_component"
+    [ ! -L "$source_current" ] || fail "Refusing symlink in ImageFS overlay source path: $source_current"
+    if [ "$source_last" -eq 0 ]; then
+      [ -d "$source_current" ] || fail "Overlay source parent is not a directory: $source_current"
+    else
+      [ -f "$source_current" ] || fail "Overlay file is missing or not regular: $relative"
+      break
+    fi
+  done
+  source_file=$source_current
   source_hash=$(sha256sum "$source_file" | awk '{print $1}')
   [ "$source_hash" = "$expected" ] || fail "Overlay SHA-256 mismatch: $relative"
   remaining=$relative

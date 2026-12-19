@@ -65,3 +65,10 @@ The reproducible build inspects ELF64 headers before producing the runtime archi
 ## Host and guest library search paths
 
 The launcher keeps native Android/Bionic ARM64 locations in `LD_LIBRARY_PATH`. Proton's `lib` root is not appended to this native loader path because its Unix libraries are x86_64. It builds `BOX64_LD_LIBRARY_PATH` separately from x86_64 guest-library locations found in ImageFS multiarch directories and Proton's `lib/wine/x86_64-unix` folder. Extra guest paths can be supplied with repeatable `--box64-lib` arguments or the `ENGINE_BOX64_LD_LIBRARY_PATH` environment variable. ARM64 system paths such as `/system/lib64` are never appended to Box64's x86_64 library path.
+
+
+## Bionic ImageFS source audit
+
+The pinned GameNative revision (2ff40e1829e9002b90af8fc2a211ec580a62446d) downloads the Bionic base as `imagefs_bionic.txz` from `https://downloads.gamenative.app/imagefs_bionic.txz`, with fallback `https://pub-9fcd5294bd0d4b85a9d73615bf98f3b5.r2.dev/imagefs_bionic.txz`. This behavior is in `app/src/main/java/app/gamenative/service/SteamService.kt` (`downloadImageFs` and `fetchFileWithFallback`). The pinned source does not publish a SHA-256 for that archive.
+
+Upstream `ImageFsInstaller.installGuestLibs` also deploys `redirect.tzst` from `app/src/main/assets/redirect.tzst` and `extras.tzst` from the container-files service (or a legacy asset). These are separate from the base root archive and are required by the upstream Bionic guest-library setup. The source does not publish content hashes for the Bionic base or `extras.tzst` in the pinned manifest. Engine records their source URLs in `runtime-manifest.json` for future APK/bootstrap integration, but does not silently download, redistribute, or mark these files verified. A reliable bootstrap still needs authenticated digests/provenance and a safe Android-side archive extraction path.

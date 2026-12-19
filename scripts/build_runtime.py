@@ -696,6 +696,30 @@ def build(profile_path: Path, output_dir: Path) -> Path:
         runtime_profile["upstream"]["manifest_sha256"] = manifest_sha
         runtime_profile["package_kind"] = "engine-runtime-payload-with-host-launcher"
         runtime_profile["imagefs_included"] = False
+        runtime_profile["imagefs_base_source"] = {
+            "filename": "imagefs_bionic.txz",
+            "primary_url": "https://downloads.gamenative.app/imagefs_bionic.txz",
+            "fallback_url": "https://pub-9fcd5294bd0d4b85a9d73615bf98f3b5.r2.dev/imagefs_bionic.txz",
+            "upstream_source_revision": GAME_NATIVE_REF,
+            "upstream_source_file": "app/src/main/java/app/gamenative/service/SteamService.kt",
+            "sha256": None,
+            "sha256_published_in_pinned_source": False,
+            "download_and_install_implemented": False,
+            "note": "Do not bundle or install this archive as verified until an authoritative digest and extraction provenance are available.",
+            "companion_payloads": [
+                {
+                    "filename": "redirect.tzst",
+                    "url": "https://raw.githubusercontent.com/utkarshdalal/GameNative/" + GAME_NATIVE_REF + "/app/src/main/assets/redirect.tzst",
+                    "sha256": None
+                },
+                {
+                    "filename": "extras.tzst",
+                    "primary_url": "https://downloads.gamenative.app/container_files/extras.tzst",
+                    "fallback_url": "https://pub-9fcd5294bd0d4b85a9d73615bf98f3b5.r2.dev/container_files/extras.tzst",
+                    "sha256": None
+                }
+            ]
+        }
         runtime_profile["imagefs_overlay_included"] = True
         runtime_profile["host_launcher_included"] = True
         runtime_profile["proton_prefix_template_included"] = True
@@ -727,10 +751,10 @@ Included:
 
 Not included:
 - Android APK or Android-native display/audio/input host.
-- Bionic base ImageFS, game files, or a game-specific prefix.
+- Bionic base ImageFS, its redirect/extras companion payloads, game files, or a game-specific prefix.
 - A promise of device compatibility or a successful game launch.
 
-Prepare a compatible Bionic ImageFS separately. Run
+Prepare a compatible Bionic ImageFS separately. The pinned upstream source metadata records primary and fallback URLs, but publishes no SHA-256 for imagefs_bionic.txz or extras.tzst; Engine therefore does not download or install them as verified components. Run
 runtime/bin/engine-imagefs doctor --imagefs IMAGEFS, then
 runtime/bin/engine-imagefs install-overlay --imagefs IMAGEFS
 --overlay runtime/imagefs-overlay, followed by

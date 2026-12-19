@@ -44,6 +44,20 @@ if sh "$SCRIPT" install-overlay --imagefs "$tmpdir/imagefs" --overlay "$tmpdir/o
 fi
 [ ! -e "$tmpdir/escaped-file" ]
 
+# A symlinked source ancestor must be rejected too.
+mkdir -p "$tmpdir/source-outside"
+printf 'outside-source\n' > "$tmpdir/source-outside/payload"
+make_imagefs "$tmpdir/source-imagefs"
+mkdir -p "$tmpdir/source-symlink-overlay/usr/lib"
+ln -s "$tmpdir/source-outside" "$tmpdir/source-symlink-overlay/usr/lib/linked"
+source_hash=$(sha256sum "$tmpdir/source-outside/payload" | awk '{print $1}')
+printf '%s  usr/lib/linked/payload\n' "$source_hash" > "$tmpdir/source-symlink-overlay/imagefs-overlay.sha256"
+if sh "$SCRIPT" install-overlay --imagefs "$tmpdir/source-imagefs" --overlay "$tmpdir/source-symlink-overlay" >/dev/null 2>&1; then
+  echo "symlinked source ancestor was accepted" >&2
+  exit 1
+fi
+[ ! -e "$tmpdir/source-imagefs/usr/lib/linked/payload" ]
+
 # A symlinked destination ancestor must be rejected.
 make_imagefs "$tmpdir/symlink-imagefs"
 mkdir -p "$tmpdir/outside"

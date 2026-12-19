@@ -30,13 +30,13 @@ The output is Engine-Runtime-Lite-arm64-bionic-mali-g57.tar.zst. Its internal la
 - runtime/runtime-manifest.json — exact upstream component IDs, source hashes, and profile metadata.
 - runtime/licenses/gamenative/ — upstream GameNative license and third-party notices.
 
-The build validates that Box64 is ELF64 AArch64 and the selected Proton Wine launcher is ELF64 x86_64. It also verifies the Wine symlink resolves inside its component package. Conflicting component target paths are rejected instead of silently overwriting one another.
+The build validates that Box64 is ELF64 AArch64 and the selected Proton Wine launcher is ELF64 x86_64. It also verifies the Wine symlink resolves inside its component package. `runtime-manifest.json` records the upstream Bionic ImageFS and companion-payload URLs as unverified external dependencies; they are not included. Conflicting component target paths are rejected instead of silently overwriting one another.
 
 ## What is still required on Android
 
 This is not yet a self-booting game runtime. These pieces remain host requirements or follow-up implementation work:
 
-1. A compatible Bionic ImageFS base. It is not bundled in this archive.
+1. A compatible Bionic ImageFS base plus its redirect/extras companion payloads. They are not bundled; the upstream source URLs are recorded, but the pinned upstream revision publishes no SHA-256 for the base or extras archive.
 2. A functioning Android display server/bridge and input bridge.
 3. An audio bridge such as a working PulseAudio endpoint.
 4. Host Vulkan validation before enabling DXVK or VKD3D-Proton.
