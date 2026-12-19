@@ -20,9 +20,14 @@ printf 'aarch64\n'
 EOF
 cat > "$tmpdir/tools/box64" <<'EOF'
 #!/bin/sh
-printf '<%s>\n' "$@" > "$ENGINE_LAUNCH_CAPTURE"
-EOF
-cat > "$tmpdir/tools/wine" <<'EOF'
+{
+  printf '<%s>\n' "$@"
+  printf 'PWD=%s\n' "$PWD"
+  printf 'TMPDIR=%s\n' "$TMPDIR"
+  printf 'PATH=%s\n' "$PATH"
+  printf 'LD_LIBRARY_PATH=%s\n' "$LD_LIBRARY_PATH"
+} > "$ENGINE_LAUNCH_CAPTURE"
+EOFcat > "$tmpdir/tools/wine" <<'EOF'
 #!/bin/sh
 exit 0
 EOF
@@ -38,4 +43,7 @@ grep -Fx "<$tmpdir/tools/wine>" "$tmpdir/capture" >/dev/null
 grep -Fx '<game sample.exe>' "$tmpdir/capture" >/dev/null
 grep -Fx '<argument one>' "$tmpdir/capture" >/dev/null
 grep -Fx '<argument two>' "$tmpdir/capture" >/dev/null
+grep -Fx "PWD=$tmpdir" "$tmpdir/capture" >/dev/null
+grep -Fx "TMPDIR=$tmpdir/imagefs/usr/tmp" "$tmpdir/capture" >/dev/null
+grep -Fq ':/system/lib64' "$tmpdir/capture"
 echo "Engine launcher checks passed."
