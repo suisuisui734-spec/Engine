@@ -23,6 +23,20 @@ if sh "$SCRIPT" doctor --imagefs "$tmpdir/unsafe-imagefs" --box64 "$tmpdir/tools
   echo "launcher accepted symlinked ImageFS usr/lib" >&2
   exit 1
 fi
+# The launcher must reject a symlinked prefix and must not create a missing one.
+mkdir -p "$tmpdir/outside-prefix"
+printf 'registry' > "$tmpdir/outside-prefix/system.reg"
+ln -s "$tmpdir/outside-prefix" "$tmpdir/symlink-prefix"
+if sh "$SCRIPT" doctor --imagefs "$tmpdir/imagefs" --box64 "$tmpdir/tools/box64" --wine "$tmpdir/tools/wine" --game "$tmpdir/game.exe" --display :0 --prefix "$tmpdir/symlink-prefix" >/dev/null 2>&1; then
+  echo "launcher accepted a symlinked Wine prefix" >&2
+  exit 1
+fi
+if sh "$SCRIPT" doctor --imagefs "$tmpdir/imagefs" --box64 "$tmpdir/tools/box64" --wine "$tmpdir/tools/wine" --game "$tmpdir/game.exe" --display :0 --prefix "$tmpdir/missing-prefix" >/dev/null 2>&1; then
+  echo "launcher accepted a missing Wine prefix" >&2
+  exit 1
+fi
+[ ! -e "$tmpdir/missing-prefix" ] || { echo "launcher created a missing prefix during doctor" >&2; exit 1; }
+
 cat > "$tmpdir/tools/uname" <<'EOF'
 #!/bin/sh
 printf 'aarch64\n'
