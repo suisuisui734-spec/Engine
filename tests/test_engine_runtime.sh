@@ -27,7 +27,8 @@ cat > "$tmpdir/tools/box64" <<'EOF'
   printf 'PATH=%s\n' "$PATH"
   printf 'LD_LIBRARY_PATH=%s\n' "$LD_LIBRARY_PATH"
 } > "$ENGINE_LAUNCH_CAPTURE"
-EOFcat > "$tmpdir/tools/wine" <<'EOF'
+EOF
+cat > "$tmpdir/tools/wine" <<'EOF'
 #!/bin/sh
 exit 0
 EOF
