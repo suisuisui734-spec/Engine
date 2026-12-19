@@ -14,10 +14,12 @@
       "imagefs-overlay-install",
       "prefix-template-install",
       "preflight",
-      "process-exit-status"
+      "process-exit-status",
+      "desktop-imagefs-bootstrap-tool"
     ],
     "androidHost": [
       "storage-and-import",
+      "android-native-imagefs-provisioning",
       "display-server",
       "input-and-touch-overlay",
       "audio-server",
@@ -25,6 +27,30 @@
       "process-supervision",
       "device-capability-probes"
     ]
+  },
+  "imagefsProvisioner": {
+    "owner": "separate-android-apk",
+    "status": "contract-only-not-implemented",
+    "mustNotRequire": [
+      "python",
+      "termux",
+      "external-tar",
+      "external-xz",
+      "external-zstd",
+      "root"
+    ],
+    "archives": [
+      "https://downloads.gamenative.app/imagefs_bionic.txz",
+      "https://downloads.gamenative.app/container_files/extras.tzst"
+    ],
+    "limits": {
+      "compressedBytesPerArchive": 8589934592,
+      "expandedBytesTotal": 25769803776,
+      "archiveMembers": 500000
+    },
+    "integrity": "allow-listed-https-tls-and-local-sha256-no-independent-upstream-digest",
+    "activation": "validated-staging-then-atomic-same-filesystem-rename",
+    "contract": "docs/ANDROID_IMAGEFS_PROVISIONER.md"
   },
   "paths": {
     "immutableRuntime": "files/engine/<version>/runtime",
@@ -91,7 +117,7 @@
   },
   "acceptanceGates": [
     "archive-integrity-and-interrupted-install-recovery",
-    "imagefs-and-prefix-persistence",
+    "android-native-imagefs-provisioning-and-prefix-persistence",
     "display-visible-and-resizeable",
     "touch-and-physical-controller-input",
     "audio-playback-and-clean-shutdown",
@@ -101,6 +127,7 @@
   ],
   "nonClaims": [
     "does-not-include-android-apk",
+    "android-native-imagefs-provisioner-is-not-implemented",
     "does-not-include-display-input-or-audio-bridge",
     "ci-package-success-is-not-device-compatibility",
     "no-real-device-game-launch-is-claimed"
