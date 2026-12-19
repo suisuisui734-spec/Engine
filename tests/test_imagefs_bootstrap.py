@@ -192,6 +192,30 @@ class ImageFsBootstrapTests(unittest.TestCase):
             )
             self.assertFalse(cache.exists() and any(cache.iterdir()))
 
+    def test_download_uses_unique_temp_file_and_preserves_caller_sidecar(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            destination = base / "imagefs.txz"
+            sidecar = base / "imagefs.txz.part"
+            sidecar.write_bytes(b"user-owned-data")
+
+            class FakeResponse(io.BytesIO):
+                headers = {"Content-Length": "7"}
+
+                def geturl(self):
+                    return BASE_URL
+
+            with patch("engine_imagefs_bootstrap.urllib.request.urlopen", return_value=FakeResponse(b"payload")):
+                size, digest, final_url = bootstrap.download_archive(
+                    BASE_URL, destination, "test"
+                )
+
+            self.assertEqual(size, 7)
+            self.assertEqual(digest, hashlib.sha256(b"payload").hexdigest())
+            self.assertEqual(final_url, BASE_URL)
+            self.assertEqual(destination.read_bytes(), b"payload")
+            self.assertEqual(sidecar.read_bytes(), b"user-owned-data")
+
     def test_requires_extras_archive_and_digest_as_pair(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
