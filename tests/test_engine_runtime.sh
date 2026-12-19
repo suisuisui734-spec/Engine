@@ -16,11 +16,31 @@ trap 'rm -rf "$tmpdir"' EXIT HUP INT TERM
 mkdir -p "$tmpdir/imagefs/usr/bin" "$tmpdir/imagefs/usr/lib" "$tmpdir/imagefs/usr/lib/x86_64-linux-gnu" "$tmpdir/imagefs/home/xuser/.wine" "$tmpdir/tools" "$tmpdir/extra-x86-libs"
 printf 'registry' > "$tmpdir/imagefs/home/xuser/.wine/system.reg"
 
-# The launcher must reject a core ImageFS directory redirected by symlink.
+# The launcher must reject symlinked ImageFS roots and writable subdirectories.
 mkdir -p "$tmpdir/unsafe-imagefs/usr/bin" "$tmpdir/unsafe-outside-lib" "$tmpdir/unsafe-imagefs/home/xuser/.wine"
 ln -s "$tmpdir/unsafe-outside-lib" "$tmpdir/unsafe-imagefs/usr/lib"
 if sh "$SCRIPT" doctor --imagefs "$tmpdir/unsafe-imagefs" --box64 "$tmpdir/tools/box64" --wine "$tmpdir/tools/wine" --game "$tmpdir/game.exe" --display :0 >/dev/null 2>&1; then
   echo "launcher accepted symlinked ImageFS usr/lib" >&2
+  exit 1
+fi
+for unsafe_path in home home/xuser usr/tmp; do
+  unsafe_suffix=$(printf '%s' "$unsafe_path" | tr '/' '-')
+  unsafe_root="$tmpdir/unsafe-$unsafe_suffix"
+  mkdir -p "$unsafe_root/usr/bin" "$unsafe_root/usr/lib" "$tmpdir/outside-$unsafe_suffix"
+  case "$unsafe_path" in
+    home) ln -s "$tmpdir/outside-home" "$unsafe_root/home" ;;
+    home/xuser) mkdir -p "$unsafe_root/home"; ln -s "$tmpdir/outside-home-xuser" "$unsafe_root/home/xuser" ;;
+    usr/tmp) ln -s "$tmpdir/outside-usr-tmp" "$unsafe_root/usr/tmp" ;;
+  esac
+  if sh "$SCRIPT" doctor --imagefs "$unsafe_root" --box64 "$tmpdir/tools/box64" --wine "$tmpdir/tools/wine" --game "$tmpdir/game.exe" --display :0 >/dev/null 2>&1; then
+    echo "launcher accepted symlinked ImageFS $unsafe_path" >&2
+    exit 1
+  fi
+done
+mkdir -p "$tmpdir/real-imagefs/usr/bin" "$tmpdir/real-imagefs/usr/lib"
+ln -s "$tmpdir/real-imagefs" "$tmpdir/imagefs-root-link"
+if sh "$SCRIPT" doctor --imagefs "$tmpdir/imagefs-root-link" --box64 "$tmpdir/tools/box64" --wine "$tmpdir/tools/wine" --game "$tmpdir/game.exe" --display :0 >/dev/null 2>&1; then
+  echo "launcher accepted a symlinked ImageFS root" >&2
   exit 1
 fi
 # The launcher must reject a symlinked prefix and must not create a missing one.
