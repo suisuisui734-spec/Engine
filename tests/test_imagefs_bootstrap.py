@@ -216,6 +216,16 @@ class ImageFsBootstrapTests(unittest.TestCase):
             self.assertEqual(destination.read_bytes(), b"payload")
             self.assertEqual(sidecar.read_bytes(), b"user-owned-data")
 
+    def test_download_refuses_existing_destination_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as temp:
+            destination = Path(temp) / "imagefs.txz"
+            destination.write_bytes(b"caller-owned-data")
+            with patch("engine_imagefs_bootstrap.urllib.request.urlopen") as urlopen:
+                with self.assertRaisesRegex(bootstrap.BootstrapError, "already exists"):
+                    bootstrap.download_archive(BASE_URL, destination, "base")
+                urlopen.assert_not_called()
+            self.assertEqual(destination.read_bytes(), b"caller-owned-data")
+
     def test_requires_extras_archive_and_digest_as_pair(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
