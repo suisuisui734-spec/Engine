@@ -1,13 +1,14 @@
 # Android Host Integration Contract
 
-Status: interface specification for the separate Android APK repository. This document does not claim that the bridges are implemented in this runtime archive.
+Status: interface specification for the separate Android APK repository. This document does not claim that the bridges or Android-native ImageFS provisioner are implemented in this runtime archive.
 
 ## Ownership boundary
 
-The Engine repository owns the ARM64 runtime payload, ImageFS provisioning helpers, integrity checks, and the Box64 + Proton/Wine launch contract.
+The Engine repository owns the ARM64 runtime payload, desktop ImageFS provisioning helper, integrity checks, and the Box64 + Proton/Wine launch contract.
 
 The future Android APK owns Android-specific responsibilities:
 - app permissions, SAF/game-folder selection, storage lifecycle, and runtime installation;
+- Android-native ImageFS download/decompression/extraction and install progress (see [Android ImageFS Provisioner Contract](ANDROID_IMAGEFS_PROVISIONER.md));
 - display-server process lifecycle and the X11 endpoint passed as `DISPLAY`;
 - touch controls, physical-controller discovery, key mapping, and input injection;
 - audio-server lifecycle and the PulseAudio endpoint passed as `PULSE_SERVER`;
@@ -20,7 +21,7 @@ The APK must consume Engine as a versioned runtime payload. It must not silently
 
 The APK should keep mutable state outside the immutable extracted runtime bundle.
 
-Suggested layout (the APK may choose different private app paths, but must preserve the separation):
+Suggested layout:
 
 ```text
 app-private/
@@ -40,9 +41,9 @@ The runtime bundle and its manifest are read-only after verification. ImageFS, p
 ## Launch contract
 
 The APK must:
-1. Verify the downloaded/copied runtime archive against its published SHA-256 before extraction.
+1. Verify the runtime archive against its published SHA-256 before extraction.
 2. Extract into a new staging directory, reject path traversal and unsafe links, then atomically activate the versioned runtime.
-3. Provision ImageFS and the default prefix using the bundled installers; show byte-based progress when the source provides a content length and an indeterminate state otherwise.
+3. Provision ImageFS with the Android-native provisioner contract. Do not require Python, Termux, or external `xz`/`zstd` commands on Android. Show byte-based progress when Content-Length exists and indeterminate progress otherwise.
 4. Run `engine-imagefs doctor` and `engine doctor` before offering launch.
 5. Start display and audio services before launching Engine, wait for readiness with bounded timeouts, and pass their actual endpoints. Never fabricate a successful readiness state.
 6. Start Engine with argument arrays (not a shell-concatenated command), capture stdout/stderr, retain the process handle, and surface exit status and logs.
@@ -80,21 +81,13 @@ Audio is optional in the current CLI but required for a complete game experience
 
 ## Session diagnostics
 
-Every session log should include:
-- Engine bundle version and manifest digest;
-- Android release, ABI, SoC/GPU identification when available;
-- ImageFS and prefix locations (redact private user paths in exported logs);
-- display/audio endpoint readiness results;
-- Box64 and Wine/Proton versions;
-- graphics probe and selected renderer;
-- exact launch arguments with sensitive paths redacted where appropriate;
-- process exit code and the first actionable error.
+Every session log should include Engine bundle version and manifest digest; Android release, ABI, SoC/GPU identification when available; ImageFS and prefix locations (redact private user paths in exported logs); display/audio endpoint readiness; Box64 and Wine/Proton versions; graphics probe and selected renderer; launch arguments with sensitive paths redacted; process exit code and first actionable error.
 
 Do not collect game files, account credentials, or unrelated personal storage.
 
 ## Acceptance gates
 
-The Android integration is not complete until all of these pass on a real ARM64 Mali device:
+Android integration is not complete until these pass on a real ARM64 Mali device:
 1. Clean install, interrupted-install recovery, and runtime checksum rejection.
 2. ImageFS provisioning, prefix creation, and app restart persistence.
 3. Display readiness, visible desktop/game surface, resize, and orientation restoration.
