@@ -42,7 +42,7 @@ def validate_archive(archive: tarfile.TarFile) -> list[tarfile.TarInfo]:
         path = PurePosixPath(member.name)
         if path.is_absolute() or ".." in path.parts:
             raise BootstrapError(f"Unsafe archive path: {member.name}")
-        if not path.parts:
+        if not path.parts and not member.isdir():
             raise BootstrapError(f"Empty archive path: {member.name}")
         if member.isdev() or member.isfifo():
             raise BootstrapError(f"Special files are not allowed: {member.name}")

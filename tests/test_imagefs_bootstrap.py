@@ -3,8 +3,10 @@ import io
 import tarfile
 import tempfile
 import unittest
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from engine_imagefs_bootstrap import BootstrapError, install
 
 
