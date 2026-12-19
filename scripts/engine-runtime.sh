@@ -103,14 +103,28 @@ if [ -z "$PULSE_VALUE" ]; then
 fi
 [ -n "$PREFIX" ] || PREFIX="$IMAGEFS/home/xuser/.wine"
 PREFIX=$(abspath "$PREFIX")
+WINE_BIN_DIR=$(CDPATH= cd -P "$(dirname "$WINE")" && pwd)
+WINE_ROOT=$(CDPATH= cd -P "$WINE_BIN_DIR/.." && pwd)
+if [ -z "$WINE_LIB" ] && [ -d "$WINE_ROOT/lib" ]; then
+  WINE_LIB="$WINE_ROOT/lib"
+fi
 if [ -n "$WINE_LIB" ]; then WINE_LIB=$(abspath "$WINE_LIB"); fi
-mkdir -p "$PREFIX" "$IMAGEFS/home/xuser" "$IMAGEFS/tmp"
+mkdir -p "$PREFIX" "$IMAGEFS/home/xuser" "$IMAGEFS/usr/tmp"
 export HOME="$IMAGEFS/home/xuser"
 export USER=xuser
-export TMPDIR="$IMAGEFS/tmp"
+export TMPDIR="$IMAGEFS/usr/tmp"
 export WINEPREFIX="$PREFIX"
 export PREFIX="$IMAGEFS/usr"
 export DISPLAY="$DISPLAY_VALUE"
+export PATH="$WINE_BIN_DIR:$IMAGEFS/usr/bin:/system/bin"
+export FONTCONFIG_PATH="$IMAGEFS/usr/etc/fonts"
+export XDG_DATA_DIRS="$IMAGEFS/usr/share"
+export XDG_CONFIG_DIRS="$IMAGEFS/usr/etc/xdg"
+export VK_LAYER_PATH="$IMAGEFS/usr/share/vulkan/implicit_layer.d:$IMAGEFS/usr/share/vulkan/explicit_layer.d"
+export GST_PLUGIN_PATH="$IMAGEFS/usr/lib/gstreamer-1.0"
+export WINE_DISABLE_FULLSCREEN_HACK=1
+export WINE_X11FORCEGLX=1
+export WINE_GST_NO_GL=1
 export BOX64_DYNAREC=1
 export BOX64_NOBANNER=1
 # Mali/ARM64: do not force legacy low-address mmap32 behaviour.
@@ -118,7 +132,7 @@ export BOX64_MMAP32=0
 export SDL_LINUX_JOYSTICK_CLASSIC=1
 export WINE_NO_DUPLICATE_EXPLORER=1
 if [ -n "$PULSE_VALUE" ]; then export PULSE_SERVER="$PULSE_VALUE"; fi
-LIB_PATH="$IMAGEFS/usr/lib"
+LIB_PATH="$IMAGEFS/usr/lib:/system/lib64"
 if [ -n "$WINE_LIB" ]; then
   [ -d "$WINE_LIB" ] || fail "Wine library directory does not exist: $WINE_LIB"
   LIB_PATH="$LIB_PATH:$WINE_LIB"
