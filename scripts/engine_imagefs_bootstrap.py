@@ -114,24 +114,43 @@ def validate_archive(archive: tarfile.TarFile) -> list[tarfile.TarInfo]:
         raise BootstrapError("Archive is empty or contains too many entries.")
     total = 0
     seen_paths: set[str] = set()
+    entry_types: dict[str, str] = {}
     for member in members:
         path = PurePosixPath(member.name)
         normalized = str(path)
+        if not path.parts or normalized in ("", "."):
+            raise BootstrapError(f"Empty or root archive path: {member.name}")
+        if path.is_absolute() or ".." in path.parts:
+            raise BootstrapError(f"Unsafe archive path: {member.name}")
+        # Reject aliases such as "usr//bin" and "usr/./bin" rather than
+        # allowing multiple spellings of the same extraction target.
+        canonical_name = member.name[:-1] if member.isdir() and member.name.endswith("/") else member.name
+        if canonical_name != normalized:
+            raise BootstrapError(f"Non-canonical archive path: {member.name}")
         if normalized in seen_paths:
             raise BootstrapError(f"Duplicate archive path: {member.name}")
         seen_paths.add(normalized)
-        if path.is_absolute() or ".." in path.parts:
-            raise BootstrapError(f"Unsafe archive path: {member.name}")
-        if not path.parts and not member.isdir():
-            raise BootstrapError(f"Empty archive path: {member.name}")
         if member.isdev() or member.isfifo():
             raise BootstrapError(f"Special files are not allowed: {member.name}")
         if not (member.isdir() or member.isfile() or member.issym() or member.islnk()):
             raise BootstrapError(f"Unsupported archive entry type: {member.name}")
+        kind = "directory" if member.isdir() else "other"
+        entry_types[normalized] = kind
         if member.isfile():
             total += member.size
             if member.size < 0 or total > MAX_UNPACKED_BYTES:
                 raise BootstrapError("Archive exceeds the unpacked-size safety limit.")
+
+    # Extraction must not depend on member ordering: a regular file or link
+    # cannot also be an ancestor of another archive member.
+    for name, kind in entry_types.items():
+        path = PurePosixPath(name)
+        for index in range(1, len(path.parts)):
+            ancestor = str(PurePosixPath(*path.parts[:index]))
+            if ancestor in entry_types and entry_types[ancestor] != "directory":
+                raise BootstrapError(
+                    f"Archive path has a non-directory parent: {ancestor} (needed by {name})"
+                )
     return members
 
 
