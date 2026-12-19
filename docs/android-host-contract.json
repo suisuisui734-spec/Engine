@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "engineRuntimeVersion": "0.4.0",
+  "target": {
+    "abi": "arm64-v8a",
+    "imagefs": "bionic",
+    "gpuPolicy": "system-vendor-driver",
+    "forceTurnip": false
+  },
+  "ownership": {
+    "engine": [
+      "box64",
+      "proton-wine-launch",
+      "imagefs-overlay-install",
+      "prefix-template-install",
+      "preflight",
+      "process-exit-status"
+    ],
+    "androidHost": [
+      "storage-and-import",
+      "display-server",
+      "input-and-touch-overlay",
+      "audio-server",
+      "orientation",
+      "process-supervision",
+      "device-capability-probes"
+    ]
+  },
+  "paths": {
+    "immutableRuntime": "files/engine/<version>/runtime",
+    "mutableImageFS": "files/imagefs",
+    "writablePrefixes": "files/prefixes/<profile-id>",
+    "userGames": "files/games/<game-id>",
+    "logs": "files/logs"
+  },
+  "requiredBeforeLaunch": [
+    "runtime_archive_sha256_verified",
+    "imagefs_provisioned",
+    "overlay_installed",
+    "prefix_initialized",
+    "display_endpoint_ready",
+    "engine_doctor_exit_code_zero"
+  ],
+  "optionalBeforeLaunch": [
+    "audio_endpoint_ready"
+  ],
+  "readiness": {
+    "display": {
+      "required": true,
+      "environment": "DISPLAY",
+      "rule": "connect-and-verify-before-engine-launch"
+    },
+    "audio": {
+      "required": false,
+      "environment": "PULSE_SERVER",
+      "rule": "only-pass-after-server-socket-is-ready"
+    },
+    "input": {
+      "required": true,
+      "rule": "host-must-expose-linux-compatible-input-to-display-session"
+    },
+    "graphics": {
+      "required": true,
+      "rule": "probe-real-vulkan-or-opengl-path; never-infer-support-from-gpu-name"
+    }
+  },
+  "cli": {
+    "preflight": "engine doctor",
+    "launch": "engine launch",
+    "requiredArgs": [
+      "--imagefs",
+      "--box64",
+      "(--wine | --proton-component)",
+      "--game"
+    ],
+    "optionalArgs": [
+      "--prefix",
+      "--wine-lib",
+      "--box64-lib",
+      "--display",
+      "--pulse",
+      "--"
+    ],
+    "processRule": "pass-argument-array; never-shell-concatenate-user-controlled-paths"
+  },
+  "maliPolicy": {
+    "turnip": "forbidden-by-default",
+    "dxvk": "only-after-host-vulkan-probe-passes",
+    "vkd3dProton": "only-after-host-vulkan-probe-passes",
+    "fallback": "WineD3D-if-supported-by-selected-Wine-build"
+  },
+  "acceptanceGates": [
+    "archive-integrity-and-interrupted-install-recovery",
+    "imagefs-and-prefix-persistence",
+    "display-visible-and-resizeable",
+    "touch-and-physical-controller-input",
+    "audio-playback-and-clean-shutdown",
+    "wine-initialization-and-x86_64-executable-start",
+    "real-windows-game-launch",
+    "sustained-load-stability-and-thermal-check"
+  ],
+  "nonClaims": [
+    "does-not-include-android-apk",
+    "does-not-include-display-input-or-audio-bridge",
+    "ci-package-success-is-not-device-compatibility",
+    "no-real-device-game-launch-is-claimed"
+  ]
+}
