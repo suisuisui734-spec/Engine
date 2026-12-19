@@ -191,14 +191,30 @@ def validate_wcp(
             f"{spec['category']}/{expected_id}: expected profile type "
             f"{expected_type!r}, found {package_profile.get('type')!r}."
         )
-    files = package_profile.get("files")
-    if not isinstance(files, list) or not files:
-        keys = sorted(package_profile.keys())
-        compact = json.dumps(package_profile, separators=(",", ":"))[:2500]
-        raise BuildError(
-            f"{spec['category']}/{expected_id} has no component file list; "
-            f"profile keys={keys}; profile preview={compact}"
-        )
+    files = package_profile.get("files", [])
+    if not isinstance(files, list):
+        raise BuildError(f"{spec['category']}/{expected_id} has a malformed component file list.")
+
+    if not files and str(package_profile.get("type", "")).lower() in {"proton", "wine"}:
+        # GameNative supports Proton base packages with an empty target-file
+        # list when the Wine tree and prefix pack are declared in wine metadata.
+        wine = package_profile.get("proton") or package_profile.get("wine")
+        if not isinstance(wine, dict):
+            raise BuildError(f"{spec['category']}/{expected_id} has no Wine/Proton layout metadata.")
+        for key, expected_kind in (("binPath", "dir"), ("libPath", "dir"), ("prefixPack", "file")):
+            value = wine.get(key)
+            if not isinstance(value, str) or not value:
+                raise BuildError(f"{spec['category']}/{expected_id} is missing wine.{key}.")
+            rel = PurePosixPath(value)
+            if rel.is_absolute() or ".." in rel.parts:
+                raise BuildError(f"Unsafe wine.{key} path in profile: {value}")
+            resolved = component_dir.joinpath(*rel.parts)
+            if expected_kind == "dir" and not resolved.is_dir():
+                raise BuildError(f"Missing Proton {key} directory: {value}")
+            if expected_kind == "file" and not resolved.is_file():
+                raise BuildError(f"Missing Proton {key} file: {value}")
+    elif not files:
+        raise BuildError(f"{spec['category']}/{expected_id} has an empty component file list.")
     for item in files:
         source = item.get("source")
         target = item.get("target")
@@ -209,7 +225,7 @@ def validate_wcp(
             raise BuildError(f"Unsafe source path in profile: {source}")
         if not (component_dir / source).is_file():
             raise BuildError(f"Missing component payload file: {source}")
-        if ".." in PurePosixPath(target.replace("\${", "").replace("}", "")).parts:
+        if ".." in PurePosixPath(target).parts:
             raise BuildError(f"Unsafe target path in profile: {target}")
     version_name = str(package_profile.get("versionName", expected_id))
     version_code = int(package_profile.get("versionCode", 0))
