@@ -19,7 +19,7 @@ Engine is an independent runtime project. Amphora Engine is only a conceptual re
            └─ VKD3D-Proton (optional; only after Vulkan probe)
                  └─ Windows game executable
 
-The bundle build obtains pinned upstream component packages, validates their metadata and archive members, produces an ImageFS overlay for packages that declare target paths, and ships the Engine host launcher. It does not claim that an Android display/audio host is present.
+The bundle build obtains pinned upstream component packages, validates their metadata and archive members, produces a resolved ImageFS overlay, and ships both a host launcher and a SHA-256-verified overlay installer. The installer does not manufacture or bundle the separate Bionic base ImageFS. Engine does not claim that an Android display/audio host is present.
 
 ## Runtime boundary
 
@@ -37,8 +37,13 @@ Audio and display are host integrations, not features provided by Box64 or Proto
 
 1. Component payload and integrity checks — implemented in the current build workflow.
 2. Engine host preflight and launch contract — added as the runtime/bin/engine command.
-3. Android host integration — pending: stable display/input/audio bridge and process lifecycle integration.
-4. ImageFS distribution and bootstrap — pending: a compatible, licensed Bionic base image with reproducible installation.
-5. Device validation — pending: cold boot, Wine initialization, x86_64 process launch, graphics, audio, input, and sustained-load tests on target Mali hardware.
+3. ImageFS overlay installation — implemented: verified file manifest, SHA-256 checks, traversal rejection, symlink-safe destination checks, and repeatable installation into an existing compatible ImageFS.
+4. Bionic base ImageFS — pending: a separately sourced, licensed, reproducible base image. The Engine bundle does not contain one.
+5. Android host integration — pending: stable display/input/audio bridges and process lifecycle integration.
+6. Device validation — pending: cold boot, Wine initialization, x86_64 process launch, graphics, audio, input, and sustained-load tests on target Mali hardware.
 
 A successful archive build validates packaging only. It must not be described as a successful game run until the complete host integration passes on a real device.
+
+## ImageFS overlay installation contract
+
+The runtime bundle's `runtime/bin/engine-imagefs` command is responsible only for applying Engine's manifest-listed component overlay to a pre-existing Bionic ImageFS root. It validates each source hash, refuses unsafe relative paths and symlinked destination ancestors, preserves executable permissions, and can be run repeatedly. It does not download, create, or replace the Bionic base filesystem. Base ImageFS provenance and licensing must be resolved before Engine can be described as self-booting.

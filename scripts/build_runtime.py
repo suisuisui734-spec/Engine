@@ -443,31 +443,31 @@ def build(profile_path: Path, output_dir: Path) -> Path:
                 "The Box64 WCP profile did not stage an executable at "
                 "the GameNative bindir/localbin destinations."
             )
+        # Build the authoritative manifest from the actual resolved overlay tree.
+        # This avoids recording unresolved WCP tokens such as ${libdir} as install paths.
         overlay_files = []
-        for record in records:
-            component_dir = runtime / record["relative_path"]
-            if record["category"] == "proton":
-                continue
-            profile_file = component_dir / "profile.json"
-            if profile_file.is_file():
-                package_profile = json.loads(profile_file.read_text(encoding="utf-8"))
-                for entry in package_profile.get("files", []):
-                    target = str(entry.get("target", "")).lstrip("/")
-                    overlay_file = overlay / target
-                    if overlay_file.is_file():
-                        overlay_files.append(
-                            {
-                                "component": record["category"],
-                                "component_id": record["manifest_id"],
-                                "target": target,
-                                "sha256": sha256_file(overlay_file),
-                            }
-                        )
+        for overlay_file in sorted(overlay.rglob("*")):
+            if overlay_file.is_symlink():
+                raise BuildError(f"Symlink found in generated ImageFS overlay: {overlay_file}")
+            if overlay_file.is_file():
+                overlay_files.append(
+                    {
+                        "target": overlay_file.relative_to(overlay).as_posix(),
+                        "sha256": sha256_file(overlay_file),
+                    }
+                )
         write_json(runtime / "imagefs-overlay-manifest.json", {
             "format": 1,
             "target": "Bionic ImageFS root",
             "files": overlay_files,
         })
+        checksum_lines = [
+            f"{entry['sha256']}  {entry['target']}"
+            for entry in overlay_files
+        ]
+        (runtime / "imagefs-overlay.sha256").write_text(
+            "\n".join(checksum_lines) + "\n", encoding="utf-8"
+        )
 
         runner_source = Path(__file__).with_name("engine-runtime.sh")
         if not runner_source.is_file():
@@ -476,6 +476,13 @@ def build(profile_path: Path, output_dir: Path) -> Path:
         runner.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(runner_source, runner)
         runner.chmod(runner.stat().st_mode | 0o111)
+
+        imagefs_installer_source = Path(__file__).with_name("engine-imagefs.sh")
+        if not imagefs_installer_source.is_file():
+            raise BuildError("Missing scripts/engine-imagefs.sh ImageFS overlay installer.")
+        imagefs_installer = runtime / "bin" / "engine-imagefs"
+        shutil.copy2(imagefs_installer_source, imagefs_installer)
+        imagefs_installer.chmod(imagefs_installer.stat().st_mode | 0o111)
 
         licenses = runtime / "licenses" / "gamenative"
         licenses.mkdir(parents=True, exist_ok=True)
@@ -503,9 +510,10 @@ def build(profile_path: Path, output_dir: Path) -> Path:
         note = """Engine Runtime Lite — modular runtime payload
 
 Included:
-- runtime/bin/engine: POSIX host preflight and Box64 + Wine/Proton launcher.
-- runtime/imagefs-overlay: files mapped by upstream WCP profiles to ImageFS paths.
-- runtime/components: pinned upstream component packages and their profile metadata.
+- runtime/bin/engine: POSIX preflight and Box64 + Wine/Proton launcher.
+- runtime/bin/engine-imagefs: verified, path-safe ImageFS overlay installer.
+- runtime/imagefs-overlay and imagefs-overlay.sha256: resolved target files and hashes.
+- runtime/components: pinned upstream component packages and profile metadata.
 - runtime/licenses/gamenative: upstream license and third-party notices.
 
 Not included:
@@ -513,9 +521,12 @@ Not included:
 - Bionic base ImageFS, game files, or a prebuilt game prefix.
 - A promise of device compatibility or a successful game launch.
 
-Install the overlay by copying the contents of imagefs-overlay/ into an
-already prepared Bionic ImageFS root. Then run runtime/bin/engine doctor
-with explicit --imagefs, --box64, --wine, --game, and --display paths.
+Prepare a compatible Bionic ImageFS separately. Run
+runtime/bin/engine-imagefs doctor --imagefs IMAGEFS, then
+runtime/bin/engine-imagefs install-overlay --imagefs IMAGEFS
+--overlay runtime/imagefs-overlay. The installer verifies SHA-256 values,
+rejects traversal and symlink destinations, and only writes manifest-listed files.
+Then run runtime/bin/engine doctor with explicit Box64, Wine, game, and display paths.
 Use runtime-manifest.json and each engine-component.json for provenance.
 
 Mali policy: retain the Android vendor/system graphics stack; never use

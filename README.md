@@ -60,9 +60,14 @@ Build outputs are written to dist/. Binary third-party components are downloaded
 
 ## Launcher interface
 
-After preparing a compatible ImageFS, copy the contents of runtime/imagefs-overlay/ into its root. Then run the Engine preflight with explicit paths:
+After preparing a compatible ImageFS, copy the contents of runtime/imagefs-overlay/ into its root. First validate the separately prepared ImageFS and install only the files listed in the overlay manifest:
 
 ```sh
+runtime/bin/engine-imagefs doctor --imagefs /path/to/imagefs
+runtime/bin/engine-imagefs install-overlay \
+  --imagefs /path/to/imagefs \
+  --overlay runtime/imagefs-overlay
+
 runtime/bin/engine doctor \
   --imagefs /path/to/imagefs \
   --box64 /path/to/imagefs/usr/bin/box64 \
@@ -71,7 +76,7 @@ runtime/bin/engine doctor \
   --display :0
 ```
 
-The Wine/Proton path must match the binPath metadata recorded for the selected Proton component. A working display endpoint must already be provided by the Android host. The PulseAudio endpoint can be passed with --pulse; without an audio bridge, the game may run without sound. Use launch instead of doctor only after all host bridges are working.
+The Wine/Proton executable path must point to the selected component's actual executable under its unpacked package directory and match the `binPath` metadata. The ImageFS overlay installer does not pretend the Proton package itself is a complete ImageFS. A working display endpoint must already be provided by the Android host. The PulseAudio endpoint can be passed with --pulse; without an audio bridge, the game may run without sound. Use launch instead of doctor only after all host bridges are working.
 
 ## Sources and licensing
 

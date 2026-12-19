@@ -37,6 +37,8 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_*.py'
           sh -n scripts/engine-runtime.sh
           sh tests/test_engine_runtime.sh
+          sh -n scripts/engine-imagefs.sh
+          sh tests/test_engine_imagefs.sh
 
       - name: Build Engine runtime bundle
         run: |
