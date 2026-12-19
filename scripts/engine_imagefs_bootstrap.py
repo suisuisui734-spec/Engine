@@ -131,7 +131,16 @@ def safe_extract(archive_path: Path, destination: Path, *, zstd_compressed: bool
         if zstd_compressed:
             if shutil.which("zstd") is None:
                 raise BootstrapError("The zstd command is required to extract extras.tzst.")
-            raw_tar = archive_path.with_name(archive_path.name + ".tar")
+            # Never create a predictable sidecar next to a caller-owned archive:
+            # that path may already contain user data. Use a unique temporary file
+            # and remove only the file created by this invocation.
+            fd, raw_name = tempfile.mkstemp(
+                prefix=".engine-imagefs-extras-",
+                suffix=".tar",
+                dir=destination,
+            )
+            os.close(fd)
+            raw_tar = Path(raw_name)
             with raw_tar.open("wb") as out:
                 subprocess.run(
                     ["zstd", "-q", "-d", "-c", str(archive_path)],
