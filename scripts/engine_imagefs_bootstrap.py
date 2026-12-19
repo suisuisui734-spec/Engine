@@ -141,13 +141,43 @@ def safe_extract(archive_path: Path, destination: Path, *, zstd_compressed: bool
             )
             os.close(fd)
             raw_tar = Path(raw_name)
-            with raw_tar.open("wb") as out:
-                subprocess.run(
+            # Stream decompression into the staging area with a hard byte cap.
+            # Checking tar member sizes after decompression is too late to prevent
+            # a compressed archive bomb from exhausting the host filesystem.
+            with raw_tar.open("wb") as out, tempfile.TemporaryFile() as error_log:
+                process = subprocess.Popen(
                     ["zstd", "-q", "-d", "-c", str(archive_path)],
-                    check=True,
-                    stdout=out,
-                    stderr=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=error_log,
                 )
+                written = 0
+                try:
+                    assert process.stdout is not None
+                    while True:
+                        block = process.stdout.read(CHUNK_SIZE)
+                        if not block:
+                            break
+                        written += len(block)
+                        if written > MAX_UNPACKED_BYTES:
+                            process.terminate()
+                            process.wait()
+                            raise BootstrapError(
+                                "Decompressed archive exceeds the unpacked-size safety limit."
+                            )
+                        out.write(block)
+                    return_code = process.wait()
+                    if return_code != 0:
+                        error_log.seek(0)
+                        detail = error_log.read().decode("utf-8", "replace")[-1200:]
+                        raise BootstrapError(
+                            f"Could not decompress {archive_path.name}: {detail or return_code}"
+                        )
+                finally:
+                    if process.poll() is None:
+                        process.terminate()
+                        process.wait()
+                    if process.stdout is not None:
+                        process.stdout.close()
             tar_path = raw_tar
 
         with tarfile.open(tar_path, mode="r:*") as tar:
