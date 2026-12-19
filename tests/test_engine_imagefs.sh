@@ -65,6 +65,7 @@ printf 'user' > "$tmpdir/prefix-template/.wine/user.reg"
 printf 'userdef' > "$tmpdir/prefix-template/.wine/userdef.reg"
 ln -s ../drive_c "$tmpdir/prefix-template/.wine/dosdevices/c:"
 ln -s / "$tmpdir/prefix-template/.wine/dosdevices/z:"
+(cd "$tmpdir/prefix-template" && sha256sum .wine/system.reg .wine/user.reg .wine/userdef.reg > proton-prefix-template.sha256)
 sh "$SCRIPT" install-prefix --imagefs "$tmpdir/imagefs" --template "$tmpdir/prefix-template" >/dev/null
 [ -f "$tmpdir/imagefs/home/xuser/.wine/system.reg" ]
 [ "$(readlink "$tmpdir/imagefs/home/xuser/.wine/dosdevices/c:")" = "../drive_c" ]
@@ -73,6 +74,21 @@ if sh "$SCRIPT" install-prefix --imagefs "$tmpdir/imagefs" --template "$tmpdir/p
   echo "existing prefix was overwritten" >&2
   exit 1
 fi
+
+# A modified prefix payload must fail checksum verification before installation.
+mkdir -p "$tmpdir/corrupt-template/.wine/dosdevices" "$tmpdir/corrupt-template/.wine/drive_c"
+printf 'tampered' > "$tmpdir/corrupt-template/.wine/system.reg"
+printf 'user' > "$tmpdir/corrupt-template/.wine/user.reg"
+printf 'userdef' > "$tmpdir/corrupt-template/.wine/userdef.reg"
+ln -s ../drive_c "$tmpdir/corrupt-template/.wine/dosdevices/c:"
+ln -s / "$tmpdir/corrupt-template/.wine/dosdevices/z:"
+printf '%064d  .wine/system.reg\n' 0 > "$tmpdir/corrupt-template/proton-prefix-template.sha256"
+make_imagefs "$tmpdir/corrupt-imagefs"
+if sh "$SCRIPT" install-prefix --imagefs "$tmpdir/corrupt-imagefs" --template "$tmpdir/corrupt-template" >/dev/null 2>&1; then
+  echo "corrupt prefix payload was accepted" >&2
+  exit 1
+fi
+[ ! -e "$tmpdir/corrupt-imagefs/home/xuser/.wine" ]
 
 # Unexpected links in the source template must be refused.
 mkdir -p "$tmpdir/unsafe-template/.wine/dosdevices"

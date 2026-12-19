@@ -541,7 +541,41 @@ def build(profile_path: Path, output_dir: Path) -> Path:
         prefix_template_manifest = extract_proton_prefix_pack(prefix_pack, prefix_template)
         prefix_template_manifest["component_id"] = proton_record["manifest_id"]
         prefix_template_manifest["source_package_sha256"] = proton_record["source_sha256"]
+        prefix_pack_sha256 = sha256_file(prefix_pack)
+        prefix_template_manifest["prefix_pack_sha256"] = prefix_pack_sha256
         write_json(runtime / "proton-prefix-template-manifest.json", prefix_template_manifest)
+
+        # Emit a sha256sum-compatible list so Android can verify every regular
+        # prefix file without Python or a JSON parser.
+        checksum_lines = []
+        for entry in prefix_template_manifest["files"]:
+            relative = entry["path"]
+            if not relative.startswith(".wine/") or any(ch in relative for ch in "\n\r\\"):
+                raise BuildError(f"Unsupported path in generated Proton prefix: {relative!r}")
+            checksum_lines.append(f"{entry['sha256']}  {relative}")
+        (runtime / "proton-prefix-template.sha256").write_text(
+            "\n".join(checksum_lines) + "\n",
+            encoding="utf-8",
+        )
+
+        # The prefix archive is now expanded and verified; do not store both
+        # compressed and uncompressed copies in the runtime payload.
+        prefix_pack.unlink()
+        proton_record["prefix_pack"] = {
+            "source_path": prefix_pack_rel,
+            "source_archive_sha256": prefix_pack_sha256,
+            "expanded_template": "proton-prefix-template/.wine",
+            "checksum_file": "proton-prefix-template.sha256",
+            "original_archive_retained": False,
+        }
+        proton_record["extracted_bytes"] = directory_size(proton_component_dir)
+        component_metadata_path = proton_component_dir / "engine-component.json"
+        component_metadata = json.loads(component_metadata_path.read_text(encoding="utf-8"))
+        component_metadata["prefix_pack"] = proton_record["prefix_pack"]
+        component_metadata["prefix_template_manifest_sha256"] = sha256_file(
+            runtime / "proton-prefix-template-manifest.json"
+        )
+        write_json(component_metadata_path, component_metadata)
 
         overlay = runtime / "imagefs-overlay"
         overlay.mkdir(parents=True, exist_ok=True)
@@ -619,6 +653,7 @@ def build(profile_path: Path, output_dir: Path) -> Path:
         runtime_profile["host_launcher_included"] = True
         runtime_profile["proton_prefix_template_included"] = True
         runtime_profile["proton_prefix_template"] = "proton-prefix-template/.wine"
+        runtime_profile["proton_prefix_checksums"] = "proton-prefix-template.sha256"
         runtime_profile["self_booting"] = False
         write_json(runtime / "runtime-manifest.json", runtime_profile)
         bundled_profile = runtime / "profiles" / profile_path.name
@@ -634,6 +669,8 @@ Included:
 - runtime/components: pinned upstream component packages and profile metadata.
 - runtime/proton-prefix-template/.wine: safely expanded default Proton prefix template.
 - runtime/proton-prefix-template-manifest.json: prefix file hashes and approved symlink metadata.
+- runtime/proton-prefix-template.sha256: device-side sha256sum verification list.
+- The original compressed prefixPack is removed after extraction to avoid duplicate storage.
 - runtime/licenses/gamenative: upstream license and third-party notices.
 
 Not included:

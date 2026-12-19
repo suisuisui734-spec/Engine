@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # Engine ImageFS helper: validate a base root and install hashed Engine data.
 set -eu
-VERSION="1.1.0"
+VERSION="1.2.0"
 usage() {
   cat <<'EOF'
 Engine ImageFS
@@ -78,6 +78,10 @@ if [ "$ACTION" = install-prefix ]; then
   [ -n "$TEMPLATE" ] || fail "--template is required."
   TEMPLATE=$(resolve_dir "$TEMPLATE")
   check_prefix_links "$TEMPLATE"
+  PREFIX_CHECKSUMS="$TEMPLATE/../proton-prefix-template.sha256"
+  [ -f "$PREFIX_CHECKSUMS" ] || fail "Missing proton-prefix-template.sha256 beside the template directory."
+  command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is required to verify the Proton prefix."
+  (CDPATH= cd -P "$TEMPLATE" && sha256sum -c "$PREFIX_CHECKSUMS") >/dev/null || fail "Proton prefix template SHA-256 verification failed."
   HOME_DIR="$IMAGEFS/home/xuser"
   [ ! -L "$IMAGEFS/home" ] || fail "Refusing symlink at ImageFS home/."
   if [ -e "$HOME_DIR" ]; then
@@ -94,6 +98,10 @@ if [ "$ACTION" = install-prefix ]; then
   if ! check_prefix_links "$STAGING"; then
     rm -rf "$STAGING"
     fail "Staged Proton prefix failed validation."
+  fi
+  if ! (CDPATH= cd -P "$STAGING" && sha256sum -c "$PREFIX_CHECKSUMS") >/dev/null; then
+    rm -rf "$STAGING"
+    fail "Staged Proton prefix failed SHA-256 verification."
   fi
   mv "$STAGING/.wine" "$TARGET" || { rm -rf "$STAGING"; fail "Cannot activate staged Proton prefix."; }
   rmdir "$STAGING" || fail "Could not clean prefix staging directory."
