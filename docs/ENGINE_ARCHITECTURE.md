@@ -80,3 +80,8 @@ The pinned upstream Bionic layout exposes the selected Proton package under `/op
 
 
 The Proton ImageFS installer validates the template checksum and stages the prefix before creating the optional `/opt/<version>` component link. If activation fails, a link created by that invocation is rolled back. The staging directory uses a per-process suffix to avoid collisions.
+
+
+## Verified base ImageFS bootstrap contract
+
+`scripts/engine_imagefs_bootstrap.py` installs a locally supplied Bionic base archive only when the caller provides its expected SHA-256. The pinned upstream source does not publish a digest, so the script intentionally does not fetch the base archive or manufacture a checksum. It verifies the archive before extraction, rejects traversal and special entries, applies Python's safe data extraction filter, checks the required root directories, and atomically activates a new destination without overwriting an existing ImageFS. The companion `extras.tzst` and `redirect.tzst` payloads are not installed by this step.

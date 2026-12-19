@@ -94,3 +94,20 @@ GameNative source: https://github.com/utkarshdalal/GameNative
 Pinned manifest: https://github.com/utkarshdalal/GameNative/blob/2ff40e1829e9002b90af8fc2a211ec580a62446d/manifest.json
 
 The Engine build scripts are MIT-licensed. That license does not relicense GameNative or any downloaded third-party binary.
+
+
+## Verified Bionic ImageFS bootstrap
+
+The base ImageFS is now installable through `scripts/engine_imagefs_bootstrap.py`.
+It deliberately accepts a **local archive plus an explicit SHA-256 digest** rather than downloading the upstream archive itself. The pinned GameNative source identifies the Bionic archive URL but does not publish an authenticated digest for it, so Engine must not invent or silently trust one.
+
+Run on a Python 3.12 host:
+
+```sh
+python3 scripts/engine_imagefs_bootstrap.py \
+  --archive /path/to/imagefs_bionic.txz \
+  --sha256 <trusted-64-character-sha256> \
+  --destination /path/to/new-imagefs
+```
+
+The destination must not already exist. The installer checks the digest before extraction, rejects unsafe archive paths and special files, uses Python's safe `data` extraction filter, enforces archive/member/unpacked-size limits, validates real `usr/bin` and `usr/lib` directories, and activates the extracted root atomically. It does not download or install the separate `extras.tzst` and `redirect.tzst` companion payloads; those remain pending provenance and integration work.

@@ -33,7 +33,7 @@ jobs:
 
       - name: Validate Engine host launcher and builder
         run: |
-          python3 -m py_compile scripts/build_runtime.py
+          python3 -m py_compile scripts/build_runtime.py scripts/engine_imagefs_bootstrap.py
           python3 -m unittest discover -s tests -p 'test_*.py'
           sh -n scripts/engine-runtime.sh
           sh tests/test_engine_runtime.sh
