@@ -119,4 +119,30 @@ if sh "$SCRIPT" install-prefix --imagefs "$tmpdir/unsafe-imagefs" --template "$t
 fi
 [ ! -e "$tmpdir/unsafe-imagefs/home/xuser/.wine" ]
 
+
+# Installing a Proton prefix also creates the expected /opt/<version> symlink.
+mkdir -p "$tmpdir/proton-component/proton-11.0-3-x86_64-3/bin" "$tmpdir/proton-component/proton-11.0-3-x86_64-3/lib"
+printf '#!/bin/sh\nexit 0\n' > "$tmpdir/proton-component/proton-11.0-3-x86_64-3/bin/wine"
+printf '#!/bin/sh\nexit 0\n' > "$tmpdir/proton-component/proton-11.0-3-x86_64-3/bin/wineboot"
+chmod +x "$tmpdir/proton-component/proton-11.0-3-x86_64-3/bin/wine" "$tmpdir/proton-component/proton-11.0-3-x86_64-3/bin/wineboot"
+mkdir -p "$tmpdir/proton-imagefs/usr/bin" "$tmpdir/proton-imagefs/usr/lib"
+sh "$SCRIPT" install-prefix --imagefs "$tmpdir/proton-imagefs" --template "$tmpdir/prefix-template" --proton-component "$tmpdir/proton-component/proton-11.0-3-x86_64-3" >/dev/null
+[ -L "$tmpdir/proton-imagefs/opt/proton-11.0-3-x86_64-3" ]
+[ "$(readlink "$tmpdir/proton-imagefs/opt/proton-11.0-3-x86_64-3")" = "$tmpdir/proton-component/proton-11.0-3-x86_64-3" ]
+
+# A correct pre-existing Proton link is accepted (idempotent).
+mkdir -p "$tmpdir/idempotent-imagefs/usr/bin" "$tmpdir/idempotent-imagefs/usr/lib" "$tmpdir/idempotent-imagefs/opt"
+ln -s "$tmpdir/proton-component/proton-11.0-3-x86_64-3" "$tmpdir/idempotent-imagefs/opt/proton-11.0-3-x86_64-3"
+sh "$SCRIPT" install-prefix --imagefs "$tmpdir/idempotent-imagefs" --template "$tmpdir/prefix-template" --proton-component "$tmpdir/proton-component/proton-11.0-3-x86_64-3" >/dev/null
+[ -f "$tmpdir/idempotent-imagefs/home/xuser/.wine/system.reg" ]
+
+# Never replace a Proton link that points somewhere else.
+mkdir -p "$tmpdir/wrong-link-imagefs/usr/bin" "$tmpdir/wrong-link-imagefs/usr/lib" "$tmpdir/wrong-link-imagefs/opt" "$tmpdir/other-proton"
+ln -s "$tmpdir/other-proton" "$tmpdir/wrong-link-imagefs/opt/proton-11.0-3-x86_64-3"
+if sh "$SCRIPT" install-prefix --imagefs "$tmpdir/wrong-link-imagefs" --template "$tmpdir/prefix-template" --proton-component "$tmpdir/proton-component/proton-11.0-3-x86_64-3" >/dev/null 2>&1; then
+  echo "unexpected Proton symlink target was accepted" >&2
+  exit 1
+fi
+[ ! -e "$tmpdir/wrong-link-imagefs/home/xuser/.wine" ]
+
 echo "Engine ImageFS installer checks passed."

@@ -46,7 +46,7 @@ PROTON_COMPONENT=${ENGINE_PROTON_COMPONENT:-}
 GAME=${ENGINE_GAME:-}
 PREFIX=${WINEPREFIX:-}
 WINE_LIB=${ENGINE_WINE_LIB:-}
-BOX64_LIB_PATH=${ENGINE_BOX64_LD_LIBRARY_PATH:-${BOX64_LD_LIBRARY_PATH:-}}
+BOX64_LIB_PATH=${ENGINE_BOX64_LD_LIBRARY_PATH:-}
 DISPLAY_VALUE=${DISPLAY:-}
 PULSE_VALUE=${PULSE_SERVER:-}
 while [ "$#" -gt 0 ]; do
@@ -88,7 +88,12 @@ if [ -n "$PROTON_COMPONENT" ]; then
   PROTON_COMPONENT=$(abspath "$PROTON_COMPONENT")
   [ -d "$PROTON_COMPONENT/bin" ] || fail "Proton component is missing bin/."
   [ -d "$PROTON_COMPONENT/lib" ] || fail "Proton component is missing lib/."
-  [ -f "$PROTON_COMPONENT/bin/wineboot" ] || fail "Proton component is missing bin/wineboot."
+  [ -x "$PROTON_COMPONENT/bin/wineboot" ] || fail "Proton component is missing executable bin/wineboot."
+  PROTON_VERSION=${PROTON_COMPONENT##*/}
+  case "$PROTON_VERSION" in proton-*) ;; *) fail "Proton component directory must be named proton-<version>." ;; esac
+  PROTON_LINK="$IMAGEFS/opt/$PROTON_VERSION"
+  [ -L "$PROTON_LINK" ] || fail "Proton component is not linked into ImageFS. Run engine-imagefs install-prefix with --proton-component."
+  [ "$(readlink "$PROTON_LINK")" = "$PROTON_COMPONENT" ] || fail "ImageFS Proton link points to a different component: $PROTON_LINK"
   WINE="$PROTON_COMPONENT/bin/wine"
   [ -n "$WINE_LIB" ] || WINE_LIB="$PROTON_COMPONENT/lib"
 fi
@@ -134,7 +139,7 @@ append_box64_library_path() {
   candidate=$(CDPATH= cd -P "$candidate" && pwd)
   case ":$BOX64_LIB_PATH:" in
     *":$candidate:"*) ;;
-    *) BOX64_LIB_PATH="\${BOX64_LIB_PATH:+$BOX64_LIB_PATH:}$candidate" ;;
+    *) BOX64_LIB_PATH="${BOX64_LIB_PATH:+$BOX64_LIB_PATH:}$candidate" ;;
   esac
 }
 append_box64_library_path "$IMAGEFS/usr/lib/x86_64-linux-gnu"

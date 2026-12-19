@@ -58,24 +58,26 @@ if grep -Fq "BOX64_LD_LIBRARY_PATH=$tmpdir/imagefs/usr/lib:/system/lib64" "$tmpd
 fi
 
 # Resolve the pinned Proton component directly from its package root.
-mkdir -p "$tmpdir/proton/bin" "$tmpdir/proton/lib/wine/x86_64-unix"
-cat > "$tmpdir/proton/bin/wine" <<'EOF'
+mkdir -p "$tmpdir/proton/proton-11.0-3-x86_64-3/bin" "$tmpdir/proton/proton-11.0-3-x86_64-3/lib/wine/x86_64-unix" "$tmpdir/imagefs/opt"
+cat > "$tmpdir/proton/proton-11.0-3-x86_64-3/bin/wine" <<'EOF'
 #!/bin/sh
 exit 0
 EOF
-cat > "$tmpdir/proton/bin/wineboot" <<'EOF'
+cat > "$tmpdir/proton/proton-11.0-3-x86_64-3/bin/wineboot" <<'EOF'
 #!/bin/sh
 exit 0
 EOF
-chmod +x "$tmpdir/proton/bin/wine" "$tmpdir/proton/bin/wineboot"
+chmod +x "$tmpdir/proton/proton-11.0-3-x86_64-3/bin/wine" "$tmpdir/proton/proton-11.0-3-x86_64-3/bin/wineboot"
+ln -s "$tmpdir/proton/proton-11.0-3-x86_64-3" "$tmpdir/imagefs/opt/proton-11.0-3-x86_64-3"
 PATH="$tmpdir/tools:$PATH" ENGINE_LAUNCH_CAPTURE="$tmpdir/proton-capture" sh "$SCRIPT" launch \
   --imagefs "$tmpdir/imagefs" \
   --box64 "$tmpdir/tools/box64" \
-  --proton-component "$tmpdir/proton" \
+  --proton-component "$tmpdir/proton/proton-11.0-3-x86_64-3" \
   --game "$tmpdir/game sample.exe" \
   --display :0 >/dev/null
-grep -Fx "<$tmpdir/proton/bin/wine>" "$tmpdir/proton-capture" >/dev/null
-grep -Fq "$tmpdir/proton/lib/wine/x86_64-unix" "$tmpdir/proton-capture"
+grep -Fx "<$tmpdir/proton/proton-11.0-3-x86_64-3/bin/wine>" "$tmpdir/proton-capture" >/dev/null
+grep -Fq "$tmpdir/proton/proton-11.0-3-x86_64-3/lib/wine/x86_64-unix" "$tmpdir/proton-capture"
+grep -Fx "BOX64_LD_LIBRARY_PATH=$tmpdir/imagefs/usr/lib/x86_64-linux-gnu:$tmpdir/proton/proton-11.0-3-x86_64-3/lib/wine/x86_64-unix" "$tmpdir/proton-capture" >/dev/null
 if grep -Fq "LD_LIBRARY_PATH=$tmpdir/imagefs/usr/lib:/system/lib64:$tmpdir/proton/lib" "$tmpdir/proton-capture"; then
   echo "x86_64 Proton libraries were incorrectly added to native ARM64 LD_LIBRARY_PATH" >&2
   exit 1
@@ -95,7 +97,7 @@ if sh "$SCRIPT" doctor \
   --imagefs "$tmpdir/imagefs" \
   --box64 "$tmpdir/tools/box64" \
   --wine "$tmpdir/tools/wine" \
-  --proton-component "$tmpdir/proton" \
+  --proton-component "$tmpdir/proton/proton-11.0-3-x86_64-3" \
   --game "$tmpdir/game sample.exe" \
   --display :0 >/dev/null 2>&1; then
   echo "mutually exclusive Wine options were accepted" >&2

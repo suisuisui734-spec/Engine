@@ -73,7 +73,8 @@ runtime/bin/engine-imagefs install-overlay \
   --overlay runtime/imagefs-overlay
 runtime/bin/engine-imagefs install-prefix \
   --imagefs /path/to/imagefs \
-  --template runtime/proton-prefix-template
+  --template runtime/proton-prefix-template \
+  --proton-component runtime/components/proton/proton-11.0-3-x86_64-3
 
 runtime/bin/engine doctor \
   --imagefs /path/to/imagefs \
@@ -83,7 +84,7 @@ runtime/bin/engine doctor \
   --display :0
 ```
 
-The `--proton-component` option points to the extracted Proton component root; Engine resolves its `bin/wine` and `lib/` paths. The prefix installer verifies every regular prefix file against `proton-prefix-template/proton-prefix-template.sha256` and refuses to overwrite an existing prefix. The original compressed prefixPack archive is removed after extraction, while the source package and prefix archive hashes remain recorded. A working display endpoint must already be provided by the Android host. The PulseAudio endpoint can be passed with --pulse; without an audio bridge, the game may run without sound. `--box64-lib` may be repeated to add x86_64 guest library directories; Android ARM64 directories are kept in `LD_LIBRARY_PATH` and Proton x86_64 libraries are kept out of the native loader path. Use launch instead of doctor only after all host bridges are working.
+The `--proton-component` option points to the extracted Proton component root; the installer creates the matching `/opt/proton-...` link used by the upstream Bionic layout, and the launcher verifies it before launch. Engine resolves its `bin/wine` and guest library paths. The prefix installer verifies every regular prefix file against `proton-prefix-template/proton-prefix-template.sha256` and refuses to overwrite an existing prefix. The original compressed prefixPack archive is removed after extraction, while the source package and prefix archive hashes remain recorded. A working display endpoint must already be provided by the Android host. The PulseAudio endpoint can be passed with --pulse; without an audio bridge, the game may run without sound. `--box64-lib` may be repeated to add x86_64 guest library directories; Android ARM64 directories are kept in `LD_LIBRARY_PATH` and Proton x86_64 libraries are kept out of the native loader path. Use launch instead of doctor only after all host bridges are working.
 
 ## Sources and licensing
 

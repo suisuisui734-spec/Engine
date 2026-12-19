@@ -1,17 +1,17 @@
 #!/system/bin/sh
 # Engine ImageFS helper: validate a base root and install hashed Engine data.
 set -eu
-VERSION="1.3.0"
+VERSION="1.4.0"
 usage() {
   cat <<'EOF'
 Engine ImageFS
 Usage:
   engine-imagefs doctor --imagefs DIR
   engine-imagefs install-overlay --imagefs DIR --overlay DIR
-  engine-imagefs install-prefix --imagefs DIR --template DIR
+  engine-imagefs install-prefix --imagefs DIR --template DIR [--proton-component DIR]
 doctor validates the expected Bionic ImageFS directory skeleton.
 install-overlay applies only files listed in imagefs-overlay.sha256.
-install-prefix seeds IMAGEFS/home/xuser/.wine from the bundled Proton template.
+install-prefix seeds IMAGEFS/home/xuser/.wine and optionally links a Proton component under IMAGEFS/opt/.
 A compatible Bionic base ImageFS must already exist.
 EOF
 }
@@ -58,11 +58,13 @@ esac
 IMAGEFS=""
 OVERLAY=""
 TEMPLATE=""
+PROTON_COMPONENT=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --imagefs) [ "$#" -ge 2 ] || fail "--imagefs requires a directory"; IMAGEFS=$2; shift 2 ;;
     --overlay) [ "$#" -ge 2 ] || fail "--overlay requires a directory"; OVERLAY=$2; shift 2 ;;
     --template) [ "$#" -ge 2 ] || fail "--template requires a directory"; TEMPLATE=$2; shift 2 ;;
+    --proton-component) [ "$#" -ge 2 ] || fail "--proton-component requires a directory"; PROTON_COMPONENT=$2; shift 2 ;;
     *) fail "Unknown option: $1" ;;
   esac
 done
@@ -79,6 +81,27 @@ if [ "$ACTION" = install-prefix ]; then
   [ -n "$TEMPLATE" ] || fail "--template is required."
   TEMPLATE=$(resolve_dir "$TEMPLATE")
   check_prefix_links "$TEMPLATE"
+  if [ -n "$PROTON_COMPONENT" ]; then
+    PROTON_COMPONENT=$(resolve_dir "$PROTON_COMPONENT")
+    PROTON_VERSION=${PROTON_COMPONENT##*/}
+    case "$PROTON_VERSION" in proton-*) ;; *) fail "Proton component directory must be named proton-<version>." ;; esac
+    [ -d "$PROTON_COMPONENT/bin" ] || fail "Proton component is missing bin/."
+    [ -d "$PROTON_COMPONENT/lib" ] || fail "Proton component is missing lib/."
+    [ -x "$PROTON_COMPONENT/bin/wine" ] || fail "Proton Wine launcher is missing or not executable."
+    [ -x "$PROTON_COMPONENT/bin/wineboot" ] || fail "Proton wineboot launcher is missing or not executable."
+    [ ! -L "$IMAGEFS/opt" ] || fail "Refusing symlink at ImageFS opt/."
+    OPT_DIR="$IMAGEFS/opt"
+    [ -d "$OPT_DIR" ] || mkdir -p "$OPT_DIR" || fail "Cannot create ImageFS opt/."
+    PROTON_LINK="$OPT_DIR/$PROTON_VERSION"
+    if [ -L "$PROTON_LINK" ]; then
+      [ "$(readlink "$PROTON_LINK")" = "$PROTON_COMPONENT" ] || fail "ImageFS Proton link already points elsewhere: $PROTON_LINK"
+    elif [ -e "$PROTON_LINK" ]; then
+      fail "ImageFS Proton link path is occupied by a non-symlink: $PROTON_LINK"
+    else
+      ln -s "$PROTON_COMPONENT" "$PROTON_LINK" || fail "Cannot create ImageFS Proton link: $PROTON_LINK"
+    fi
+    pass "Proton component linked at /opt/$PROTON_VERSION"
+  fi
   PREFIX_CHECKSUMS="$TEMPLATE/proton-prefix-template.sha256"
   [ -f "$PREFIX_CHECKSUMS" ] || fail "Missing proton-prefix-template.sha256 beside the template directory."
   command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is required to verify the Proton prefix."

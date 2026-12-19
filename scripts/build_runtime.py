@@ -739,7 +739,7 @@ def build(profile_path: Path, output_dir: Path) -> Path:
 
 Included:
 - runtime/bin/engine: POSIX preflight and Box64 + Wine/Proton launcher.
-- runtime/bin/engine-imagefs: verified, path-safe ImageFS overlay installer.
+- runtime/bin/engine-imagefs: verified ImageFS overlay, prefix, and Proton component-link installer.
 - runtime/imagefs-overlay and imagefs-overlay.sha256: resolved target files and hashes.
 - runtime/components: pinned upstream component packages and profile metadata.
 - Build validates Box64 as ELF64 AArch64 and the Proton Wine launcher as ELF64 x86_64.
@@ -759,7 +759,9 @@ runtime/bin/engine-imagefs doctor --imagefs IMAGEFS, then
 runtime/bin/engine-imagefs install-overlay --imagefs IMAGEFS
 --overlay runtime/imagefs-overlay, followed by
 runtime/bin/engine-imagefs install-prefix --imagefs IMAGEFS
---template runtime/proton-prefix-template. The overlay installer verifies
+--template runtime/proton-prefix-template --proton-component
+runtime/components/proton/proton-11.0-3-x86_64-3. The installer creates
+/opt/proton-11.0-3-x86_64-3 and verifies the prefix. The overlay installer verifies
 SHA-256 values, rejects traversal and symlink destinations, and only writes
 manifest-listed files. The prefix installer verifies every regular prefix
 file and the expected DOS-device links, and refuses to overwrite an existing

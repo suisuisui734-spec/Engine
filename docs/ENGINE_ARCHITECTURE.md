@@ -72,3 +72,8 @@ The launcher keeps native Android/Bionic ARM64 locations in `LD_LIBRARY_PATH`. P
 The pinned GameNative revision (2ff40e1829e9002b90af8fc2a211ec580a62446d) downloads the Bionic base as `imagefs_bionic.txz` from `https://downloads.gamenative.app/imagefs_bionic.txz`, with fallback `https://pub-9fcd5294bd0d4b85a9d73615bf98f3b5.r2.dev/imagefs_bionic.txz`. This behavior is in `app/src/main/java/app/gamenative/service/SteamService.kt` (`downloadImageFs` and `fetchFileWithFallback`). The pinned source does not publish a SHA-256 for that archive.
 
 Upstream `ImageFsInstaller.installGuestLibs` also deploys `redirect.tzst` from `app/src/main/assets/redirect.tzst` and `extras.tzst` from the container-files service (or a legacy asset). These are separate from the base root archive and are required by the upstream Bionic guest-library setup. The source does not publish content hashes for the Bionic base or `extras.tzst` in the pinned manifest. Engine records their source URLs in `runtime-manifest.json` for future APK/bootstrap integration, but does not silently download, redistribute, or mark these files verified. A reliable bootstrap still needs authenticated digests/provenance and a safe Android-side archive extraction path.
+
+
+## Proton component activation
+
+The pinned upstream Bionic layout exposes the selected Proton package under `/opt/<proton-version>`. `engine-imagefs install-prefix` can create this symlink together with the default prefix using `--proton-component`. Re-running against the same target is idempotent; a link or file that points elsewhere is never replaced. The launcher verifies the link before starting the Proton component.
