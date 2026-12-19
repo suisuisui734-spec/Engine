@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "name": "MediaTek Mali-G57 / Android ARM64",
+  "target": {
+    "host_arch": "aarch64",
+    "container_variant": "bionic",
+    "gpu_family": "Mali",
+    "gpu_model": "Mali-G57"
+  },
+  "upstream": {
+    "repository": "https://github.com/utkarshdalal/GameNative",
+    "ref": "2ff40e1829e9002b90af8fc2a211ec580a62446d",
+    "manifest_path": "manifest.json"
+  },
+  "graphics": {
+    "driver_policy": "system",
+    "bundle_vendor_driver": false,
+    "turnip": false,
+    "adreno_only_components": false,
+    "vulkan_policy": "probe-host-support-before-enabling",
+    "d3d11": {
+      "preferred": "DXVK-when-host-vulkan-is-usable",
+      "fallback": "WineD3D"
+    },
+    "d3d12": {
+      "preferred": "VKD3D-Proton-when-host-vulkan-is-usable",
+      "fallback": "unsupported-unless-host-provides-compatible-vulkan"
+    },
+    "note": "No Mali-G57 driver binary is bundled. The host must expose a working vendor Vulkan/OpenGL path; no device compatibility is claimed by packaging alone."
+  },
+  "components": [
+    {
+      "category": "box64",
+      "id": "0.4.4-1",
+      "expected_type": "Box64",
+      "required": true
+    },
+    {
+      "category": "wowbox64",
+      "id": "0.4.4-1",
+      "expected_type": "WOWBox64",
+      "required": true
+    },
+    {
+      "category": "proton",
+      "id": "proton-11.0-3-x86_64-3",
+      "expected_type": "Proton",
+      "required": true
+    },
+    {
+      "category": "dxvk",
+      "id": "2.7.1",
+      "expected_type": null,
+      "format": "tzst",
+      "required": false
+    },
+    {
+      "category": "vkd3d",
+      "id": "3.2-0",
+      "expected_type": "VKD3D",
+      "required": false
+    }
+  ],
+  "excluded": [
+    "android-apk",
+    "launcher-ui",
+    "game-files",
+    "game-prefixes",
+    "steam-client",
+    "store-integrations",
+    "cloud-save-service",
+    "turnip-adreno-driver",
+    "proprietary-vendor-gpu-driver"
+  ]
+}
