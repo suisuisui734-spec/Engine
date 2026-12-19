@@ -34,7 +34,7 @@ PATH="$tmpdir/tools:$PATH" ENGINE_LAUNCH_CAPTURE="$tmpdir/capture" sh "$SCRIPT" 
   --wine "$tmpdir/tools/wine" \
   --game "$tmpdir/game sample.exe" \
   --display :0 -- "argument one" "argument two" >/dev/null
-grep -Fx '<wine>' "$tmpdir/capture" >/dev/null
+grep -Fx "<$tmpdir/tools/wine>" "$tmpdir/capture" >/dev/null
 grep -Fx '<game sample.exe>' "$tmpdir/capture" >/dev/null
 grep -Fx '<argument one>' "$tmpdir/capture" >/dev/null
 grep -Fx '<argument two>' "$tmpdir/capture" >/dev/null
