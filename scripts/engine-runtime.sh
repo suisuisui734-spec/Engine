@@ -62,8 +62,8 @@ done
 [ -n "$IMAGEFS" ] || fail "ImageFS path is required (--imagefs)."
 abspath() {
   case "$1" in
-    /*) printf '%s\\n' "$1" ;;
-    *) printf '%s/%s\\n' "$PWD" "$1" ;;
+    /*) printf '%s\n' "$1" ;;
+    *) printf '%s/%s\n' "$PWD" "$1" ;;
   esac
 }
 IMAGEFS=$(abspath "$IMAGEFS")
