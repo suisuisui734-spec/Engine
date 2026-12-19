@@ -32,6 +32,30 @@ class StageComponentFilesTests(unittest.TestCase):
             self.assertEqual(installed.read_bytes(), b"fake-box64")
             self.assertEqual(staged[0]["target"], "usr/bin/box64")
 
+    def test_resolves_localbin_template(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            component = root / "component"
+            component.mkdir()
+            payload = component / "box64"
+            payload.write_bytes(b"fake-box64")
+            payload.chmod(0o660)
+            (component / "profile.json").write_text(
+                json.dumps({
+                    "files": [{"source": "box64", "target": "${localbin}/box64"}],
+                }),
+                encoding="utf-8",
+            )
+            overlay = root / "overlay"
+            stage_component_files(
+                component,
+                overlay,
+                {"category": "box64", "id": "localbin-test"},
+            )
+            installed = overlay / "usr" / "local" / "bin" / "box64"
+            self.assertTrue(installed.is_file())
+            self.assertTrue(os.access(installed, os.X_OK))
+
     def test_rejects_target_path_traversal(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
