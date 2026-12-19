@@ -21,6 +21,7 @@ The output is Engine-Runtime-Lite-arm64-bionic-mali-g57.tar.zst. Its internal la
 
 - runtime/bin/engine — Engine's POSIX preflight and launch command.
 - runtime/bin/engine-imagefs — verified ImageFS overlay and Proton prefix installer.
+- runtime/bin/engine-imagefs-bootstrap — Bionic ImageFS base/extras downloader and safe extractor; requires Python 3.12+ and `zstd` on the provisioning host.
 - runtime/imagefs-overlay/ — files staged according to upstream WCP profile source/target mappings.
 - runtime/imagefs-overlay-manifest.json — target paths and SHA-256 values for staged files.
 - runtime/components/ — extracted component payloads and package profiles. The original Proton prefixPack archive is removed after extraction.
@@ -36,7 +37,7 @@ The build validates that Box64 is ELF64 AArch64 and the selected Proton Wine lau
 
 This is not yet a self-booting game runtime. These pieces remain host requirements or follow-up implementation work:
 
-1. A compatible Bionic ImageFS base plus its redirect/extras companion payloads. They are not bundled; the upstream source URLs are recorded, but the pinned upstream revision publishes no SHA-256 for the base or extras archive.
+1. A compatible Bionic ImageFS base plus its extras companion payload. Provision it on demand with `runtime/bin/engine-imagefs-bootstrap --download-upstream --destination IMAGEFS`; the large archive is not bundled. The upstream publishes no independent SHA-256 for the base or extras archive, so upstream mode relies on allow-listed HTTPS/TLS and records locally computed hashes plus that integrity caveat. `redirect.tzst` remains excluded because its notice identifies proprietary code.
 2. A functioning Android display server/bridge and input bridge.
 3. An audio bridge such as a working PulseAudio endpoint.
 4. Host Vulkan validation before enabling DXVK or VKD3D-Proton.
@@ -98,7 +99,7 @@ The Engine build scripts are MIT-licensed. That license does not relicense GameN
 
 ## Bionic ImageFS provisioning
 
-The ImageFS bootstrap supports both local, caller-verified archives and a one-command upstream download:
+The bundled ImageFS bootstrap supports both local, caller-verified archives and a one-command upstream download:
 
 ```sh
 python3 scripts/engine_imagefs_bootstrap.py \
@@ -106,7 +107,7 @@ python3 scripts/engine_imagefs_bootstrap.py \
   --destination /path/to/new-imagefs
 ```
 
-This downloads the Bionic base archive from the pinned GameNative distribution endpoint and `extras.tzst` from its pinned container-files endpoint, then extracts both into a staging directory and atomically activates the result. It requires Python 3.12+, the `zstd` command, and network access. Download progress is printed for both archives. The destination must not already exist.
+This bundled tool downloads the Bionic base archive from the pinned GameNative distribution endpoint and `extras.tzst` from its pinned container-files endpoint, then extracts both into a staging directory and atomically activates the result. Run it on-device only if Python 3.12+ and `zstd` are available; otherwise run it on a compatible provisioning host and transfer the resulting ImageFS. It requires Python 3.12+, the `zstd` command, and network access. Download progress is printed for both archives. The destination must not already exist.
 
 **Integrity caveat:** the pinned upstream source does not publish independent SHA-256 values for either archive. In upstream-download mode, HTTPS/TLS authenticates the download endpoint and Engine records locally computed hashes in `engine-imagefs-provenance.json`; those local hashes detect later corruption but are not independent publisher signatures. For offline provisioning, pass local archives with explicit trusted digests:
 
