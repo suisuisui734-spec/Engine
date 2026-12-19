@@ -16,11 +16,11 @@ trap 'rm -rf "$tmpdir"' EXIT HUP INT TERM
 mkdir -p "$tmpdir/imagefs/usr/bin" "$tmpdir/imagefs/usr/lib" "$tmpdir/imagefs/home" "$tmpdir/tools"
 cat > "$tmpdir/tools/uname" <<'EOF'
 #!/bin/sh
-printf 'aarch64\\n'
+printf 'aarch64\n'
 EOF
 cat > "$tmpdir/tools/box64" <<'EOF'
 #!/bin/sh
-printf '<%s>\\n' "$@" > "$ENGINE_LAUNCH_CAPTURE"
+printf '<%s>\n' "$@" > "$ENGINE_LAUNCH_CAPTURE"
 EOF
 cat > "$tmpdir/tools/wine" <<'EOF'
 #!/bin/sh
