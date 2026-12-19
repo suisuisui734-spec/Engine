@@ -8,12 +8,12 @@ usage() {
   cat <<'EOF'
 Engine Runtime
 Usage:
-  engine doctor --imagefs DIR --box64 FILE --wine FILE --game FILE [options]
-  engine launch --imagefs DIR --box64 FILE --wine FILE --game FILE [options]
+  engine doctor --imagefs DIR --box64 FILE (--wine FILE | --proton-component DIR) --game FILE [options]
+  engine launch --imagefs DIR --box64 FILE (--wine FILE | --proton-component DIR) --game FILE [options]
 Required:
   --imagefs DIR    Prepared Bionic ImageFS root
   --box64 FILE     ARM64 Box64 executable
-  --wine FILE      x86_64 Wine/Proton guest launcher
+  --wine FILE      x86_64 Wine/Proton guest launcher (alternative to --proton-component)\n  --proton-component DIR  Extracted Proton package directory (uses bin/wine and lib/)
   --game FILE      Windows executable (.exe)
 Options:
   --prefix DIR     Wine prefix (default: IMAGEFS/home/xuser/.wine)
@@ -40,6 +40,7 @@ esac
 IMAGEFS=${ENGINE_IMAGEFS:-}
 BOX64=${ENGINE_BOX64:-}
 WINE=${ENGINE_WINE:-}
+PROTON_COMPONENT=${ENGINE_PROTON_COMPONENT:-}
 GAME=${ENGINE_GAME:-}
 PREFIX=${WINEPREFIX:-}
 WINE_LIB=${ENGINE_WINE_LIB:-}
@@ -50,6 +51,7 @@ while [ "$#" -gt 0 ]; do
     --imagefs) [ "$#" -ge 2 ] || fail "--imagefs requires a path"; IMAGEFS=$2; shift 2 ;;
     --box64) [ "$#" -ge 2 ] || fail "--box64 requires a path"; BOX64=$2; shift 2 ;;
     --wine) [ "$#" -ge 2 ] || fail "--wine requires a path"; WINE=$2; shift 2 ;;
+    --proton-component) [ "$#" -ge 2 ] || fail "--proton-component requires a directory"; PROTON_COMPONENT=$2; shift 2 ;;
     --game) [ "$#" -ge 2 ] || fail "--game requires a path"; GAME=$2; shift 2 ;;
     --prefix) [ "$#" -ge 2 ] || fail "--prefix requires a path"; PREFIX=$2; shift 2 ;;
     --wine-lib) [ "$#" -ge 2 ] || fail "--wine-lib requires a path"; WINE_LIB=$2; shift 2 ;;
@@ -76,7 +78,16 @@ pass "ImageFS directory structure"
 BOX64=$(abspath "$BOX64")
 [ -x "$BOX64" ] || fail "Box64 is missing or not executable: $BOX64"
 pass "Box64 executable"
-[ -n "$WINE" ] || fail "Wine/Proton launcher path is required (--wine)."
+[ -n "$WINE" ] || [ -n "$PROTON_COMPONENT" ] || fail "Provide --wine or --proton-component."
+if [ -n "$WINE" ] && [ -n "$PROTON_COMPONENT" ]; then fail "Use only one of --wine or --proton-component."; fi
+if [ -n "$PROTON_COMPONENT" ]; then
+  PROTON_COMPONENT=$(abspath "$PROTON_COMPONENT")
+  [ -d "$PROTON_COMPONENT/bin" ] || fail "Proton component is missing bin/."
+  [ -d "$PROTON_COMPONENT/lib" ] || fail "Proton component is missing lib/."
+  [ -f "$PROTON_COMPONENT/bin/wineboot" ] || fail "Proton component is missing bin/wineboot."
+  WINE="$PROTON_COMPONENT/bin/wine"
+  [ -n "$WINE_LIB" ] || WINE_LIB="$PROTON_COMPONENT/lib"
+fi
 WINE=$(abspath "$WINE")
 [ -x "$WINE" ] || fail "Wine/Proton launcher is missing or not executable: $WINE"
 pass "Wine/Proton launcher"
@@ -103,6 +114,7 @@ if [ -z "$PULSE_VALUE" ]; then
 fi
 [ -n "$PREFIX" ] || PREFIX="$IMAGEFS/home/xuser/.wine"
 PREFIX=$(abspath "$PREFIX")
+[ -f "$PREFIX/system.reg" ] || fail "Wine prefix is not initialized. Run engine-imagefs install-prefix with the bundled Proton template first."
 WINE_BIN_DIR=$(CDPATH= cd -P "$(dirname "$WINE")" && pwd)
 WINE_ROOT=$(CDPATH= cd -P "$WINE_BIN_DIR/.." && pwd)
 if [ -z "$WINE_LIB" ] && [ -d "$WINE_ROOT/lib" ]; then

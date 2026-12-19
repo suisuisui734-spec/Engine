@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import lzma
 import shutil
 import subprocess
 import sys
@@ -343,6 +344,98 @@ def stage_component_files(
     return staged
 
 
+
+def extract_proton_prefix_pack(prefix_pack: Path, destination: Path) -> dict[str, Any]:
+    """Safely expand the pinned Proton prefixPack.txz into an Engine prefix template."""
+    destination.mkdir(parents=True, exist_ok=False)
+    try:
+        with tarfile.open(prefix_pack, mode="r:xz") as archive:
+            members = archive.getmembers()
+            if not members or len(members) > 10000:
+                raise BuildError("Proton prefix pack is empty or has too many entries.")
+            seen: set[str] = set()
+            directories: list[tarfile.TarInfo] = []
+            regular_files: list[tarfile.TarInfo] = []
+            symlinks: list[tarfile.TarInfo] = []
+            total_bytes = 0
+            allowed_links = {
+                ".wine/dosdevices/c:": "../drive_c",
+                ".wine/dosdevices/z:": "/",
+            }
+            for member in members:
+                member_path = PurePosixPath(member.name)
+                if member_path.is_absolute() or ".." in member_path.parts:
+                    raise BuildError(f"Unsafe Proton prefix member path: {member.name}")
+                if not member_path.parts or member_path.parts[0] != ".wine":
+                    raise BuildError(f"Unexpected Proton prefix root: {member.name}")
+                normalized = member_path.as_posix().rstrip("/")
+                if normalized in seen:
+                    raise BuildError(f"Duplicate Proton prefix member: {normalized}")
+                seen.add(normalized)
+                if member.isdir():
+                    directories.append(member)
+                elif member.isfile():
+                    if member.size < 0:
+                        raise BuildError(f"Invalid file size in Proton prefix: {member.name}")
+                    total_bytes += member.size
+                    if total_bytes > 512 * 1024 * 1024:
+                        raise BuildError("Proton prefix pack expands beyond the 512 MiB safety limit.")
+                    regular_files.append(member)
+                elif member.issym():
+                    expected_target = allowed_links.get(normalized)
+                    if expected_target is None or member.linkname != expected_target:
+                        raise BuildError(f"Unexpected Proton prefix symlink: {member.name} -> {member.linkname}")
+                    symlinks.append(member)
+                else:
+                    raise BuildError(f"Unsupported Proton prefix member type: {member.name}")
+            actual_links = {PurePosixPath(member.name).as_posix().rstrip("/") for member in symlinks}
+            if actual_links != set(allowed_links):
+                raise BuildError("Proton prefix pack must contain exactly the expected c: and z: links.")
+            if not any(m.name.rstrip("/") == ".wine" and m.isdir() for m in directories):
+                raise BuildError("Proton prefix pack is missing the .wine root directory.")
+            for member in sorted(directories, key=lambda item: len(PurePosixPath(item.name).parts)):
+                destination.joinpath(*PurePosixPath(member.name).parts).mkdir(parents=True, exist_ok=True)
+            manifest_files: list[dict[str, Any]] = []
+            for member in regular_files:
+                target = destination.joinpath(*PurePosixPath(member.name).parts)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                source = archive.extractfile(member)
+                if source is None:
+                    raise BuildError(f"Cannot read Proton prefix member: {member.name}")
+                with source, target.open("xb") as output:
+                    shutil.copyfileobj(source, output, length=1024 * 1024)
+                target.chmod(member.mode & 0o777)
+                manifest_files.append({
+                    "path": PurePosixPath(member.name).as_posix(),
+                    "size": target.stat().st_size,
+                    "sha256": sha256_file(target),
+                })
+            for member in symlinks:
+                target = destination.joinpath(*PurePosixPath(member.name).parts)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.symlink(member.linkname, target)
+            for member in sorted(directories, key=lambda item: len(PurePosixPath(item.name).parts), reverse=True):
+                destination.joinpath(*PurePosixPath(member.name).parts).chmod(member.mode & 0o777)
+        for required in ("system.reg", "user.reg", "userdef.reg"):
+            if not (destination / ".wine" / required).is_file():
+                raise BuildError(f"Proton prefix template is missing .wine/{required}.")
+        return {
+            "format": 1,
+            "root": ".wine",
+            "source_archive": prefix_pack.name,
+            "regular_file_count": len(regular_files),
+            "directory_count": len(directories),
+            "symlinks": [
+                {"path": PurePosixPath(member.name).as_posix(), "target": member.linkname}
+                for member in symlinks
+            ],
+            "expanded_bytes": total_bytes,
+            "files": manifest_files,
+        }
+    except (tarfile.TarError, OSError, EOFError, lzma.LZMAError) as exc:
+        raise BuildError(f"Cannot safely expand Proton prefix pack: {exc}") from exc
+
+
 def write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -427,6 +520,28 @@ def build(profile_path: Path, output_dir: Path) -> Path:
                 f"{size / (1024 * 1024):.1f} MiB download, sha256={digest[:16]}..."
             )
 
+        # Expand the Proton prefix pack in CI so Android installation does not
+        # depend on a device-side xz implementation.
+        proton_record = next((row for row in records if row["category"] == "proton"), None)
+        if proton_record is None:
+            raise BuildError("The selected profile has no Proton component.")
+        proton_component_dir = runtime / proton_record["relative_path"]
+        proton_layout = proton_record.get("wine_layout") or {}
+        prefix_pack_rel = proton_layout.get("prefixPack")
+        if not isinstance(prefix_pack_rel, str) or not prefix_pack_rel:
+            raise BuildError("Proton profile does not declare wine.prefixPack.")
+        prefix_pack_path = PurePosixPath(prefix_pack_rel)
+        if prefix_pack_path.is_absolute() or ".." in prefix_pack_path.parts:
+            raise BuildError(f"Unsafe Proton prefixPack path: {prefix_pack_rel}")
+        prefix_pack = proton_component_dir.joinpath(*prefix_pack_path.parts)
+        if not prefix_pack.is_file():
+            raise BuildError(f"Proton prefixPack is missing: {prefix_pack_rel}")
+        prefix_template = runtime / "proton-prefix-template"
+        prefix_template_manifest = extract_proton_prefix_pack(prefix_pack, prefix_template)
+        prefix_template_manifest["component_id"] = proton_record["manifest_id"]
+        prefix_template_manifest["source_package_sha256"] = proton_record["source_sha256"]
+        write_json(runtime / "proton-prefix-template-manifest.json", prefix_template_manifest)
+
         overlay = runtime / "imagefs-overlay"
         overlay.mkdir(parents=True, exist_ok=True)
         box64_candidates = [
@@ -501,6 +616,8 @@ def build(profile_path: Path, output_dir: Path) -> Path:
         runtime_profile["imagefs_included"] = False
         runtime_profile["imagefs_overlay_included"] = True
         runtime_profile["host_launcher_included"] = True
+        runtime_profile["proton_prefix_template_included"] = True
+        runtime_profile["proton_prefix_template"] = "proton-prefix-template/.wine"
         runtime_profile["self_booting"] = False
         write_json(runtime / "runtime-manifest.json", runtime_profile)
         bundled_profile = runtime / "profiles" / profile_path.name
@@ -514,6 +631,8 @@ Included:
 - runtime/bin/engine-imagefs: verified, path-safe ImageFS overlay installer.
 - runtime/imagefs-overlay and imagefs-overlay.sha256: resolved target files and hashes.
 - runtime/components: pinned upstream component packages and profile metadata.
+- runtime/proton-prefix-template/.wine: safely expanded default Proton prefix template.
+- runtime/proton-prefix-template-manifest.json: prefix file hashes and approved symlink metadata.
 - runtime/licenses/gamenative: upstream license and third-party notices.
 
 Not included:
@@ -526,8 +645,7 @@ runtime/bin/engine-imagefs doctor --imagefs IMAGEFS, then
 runtime/bin/engine-imagefs install-overlay --imagefs IMAGEFS
 --overlay runtime/imagefs-overlay. The installer verifies SHA-256 values,
 rejects traversal and symlink destinations, and only writes manifest-listed files.
-Then run runtime/bin/engine doctor with explicit Box64, Wine, game, and display paths.
-Use runtime-manifest.json and each engine-component.json for provenance.
+Then run runtime/bin/engine doctor with explicit Box64, Proton component, game, and display paths. Use runtime-manifest.json, component manifests, and proton-prefix-template-manifest.json for provenance.
 
 Mali policy: retain the Android vendor/system graphics stack; never use
 Turnip on Mali. Enable DXVK/VKD3D only after the host Vulkan path is verified.

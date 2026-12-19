@@ -1,10 +1,13 @@
+import io
 import json
+import lzma
 import os
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.build_runtime import BuildError, stage_component_files
+from scripts.build_runtime import BuildError, extract_proton_prefix_pack, stage_component_files
 
 
 class StageComponentFilesTests(unittest.TestCase):
@@ -95,6 +98,75 @@ class StageComponentFilesTests(unittest.TestCase):
                     root / "overlay",
                     {"category": "test", "id": "unsafe"},
                 )
+
+
+
+class ProtonPrefixPackTests(unittest.TestCase):
+    def _make_pack(self, pack: Path, entries: list[tuple[str, str, bytes | str | None]]) -> None:
+        with tarfile.open(pack, "w:xz") as archive:
+            for name, kind, payload in entries:
+                info = tarfile.TarInfo(name)
+                if kind == "dir":
+                    info.type = tarfile.DIRTYPE
+                    info.mode = 0o755
+                    archive.addfile(info)
+                elif kind == "file":
+                    data = payload if isinstance(payload, bytes) else str(payload or "").encode()
+                    info.size = len(data)
+                    info.mode = 0o600
+                    archive.addfile(info, io.BytesIO(data))
+                elif kind == "symlink":
+                    info.type = tarfile.SYMTYPE
+                    info.linkname = str(payload)
+                    archive.addfile(info)
+                else:
+                    raise AssertionError(kind)
+
+    def test_extracts_known_prefix_and_links(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            pack = root / "prefixPack.txz"
+            self._make_pack(pack, [
+                (".wine", "dir", None),
+                (".wine/dosdevices", "dir", None),
+                (".wine/drive_c", "dir", None),
+                (".wine/system.reg", "file", b"system"),
+                (".wine/user.reg", "file", b"user"),
+                (".wine/userdef.reg", "file", b"userdef"),
+                (".wine/dosdevices/c:", "symlink", "../drive_c"),
+                (".wine/dosdevices/z:", "symlink", "/"),
+            ])
+            target = root / "template"
+            manifest = extract_proton_prefix_pack(pack, target)
+            self.assertTrue((target / ".wine/system.reg").is_file())
+            self.assertEqual(os.readlink(target / ".wine/dosdevices/c:"), "../drive_c")
+            self.assertEqual(os.readlink(target / ".wine/dosdevices/z:"), "/")
+            self.assertEqual(manifest["regular_file_count"], 3)
+            self.assertEqual(len(manifest["symlinks"]), 2)
+
+    def test_rejects_archive_path_traversal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            pack = root / "prefixPack.txz"
+            self._make_pack(pack, [(".wine", "dir", None), ("../escape", "file", b"no")])
+            with self.assertRaises(BuildError):
+                extract_proton_prefix_pack(pack, root / "template")
+
+    def test_rejects_unapproved_symlink(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            pack = root / "prefixPack.txz"
+            self._make_pack(pack, [
+                (".wine", "dir", None),
+                (".wine/system.reg", "file", b"system"),
+                (".wine/user.reg", "file", b"user"),
+                (".wine/userdef.reg", "file", b"userdef"),
+                (".wine/dosdevices/c:", "symlink", "../drive_c"),
+                (".wine/dosdevices/z:", "symlink", "/"),
+                (".wine/dosdevices/escape", "symlink", "../../outside"),
+            ])
+            with self.assertRaises(BuildError):
+                extract_proton_prefix_pack(pack, root / "template")
 
 
 if __name__ == "__main__":
