@@ -1,0 +1,128 @@
+#!/system/bin/sh
+# Engine - standalone runtime launcher for an already prepared Android/Bionic host.
+set -eu
+VERSION="0.2.0"
+SELF_DIR=$(CDPATH= cd -P "$(dirname "$0")" && pwd)
+ENGINE_ROOT=$(CDPATH= cd -P "$SELF_DIR/.." && pwd)
+usage() {
+  cat <<'EOF'
+Engine Runtime
+Usage:
+  engine doctor --imagefs DIR --box64 FILE --wine FILE --game FILE [options]
+  engine launch --imagefs DIR --box64 FILE --wine FILE --game FILE [options]
+Required:
+  --imagefs DIR    Prepared Bionic ImageFS root
+  --box64 FILE     ARM64 Box64 executable
+  --wine FILE      x86_64 Wine/Proton guest launcher
+  --game FILE      Windows executable (.exe)
+Options:
+  --prefix DIR     Wine prefix (default: IMAGEFS/home/xuser/.wine)
+  --wine-lib DIR   Additional Proton library directory
+  --display VALUE X11 display (defaults to DISPLAY from environment)
+  --pulse VALUE    PulseAudio server (optional; audio host must already exist)
+  --              Pass remaining arguments to the Windows executable
+The host must provide a working display server and a prepared ImageFS.
+This command does not create Android graphics/audio bridges or download ImageFS.
+EOF
+}
+fail() { printf 'ENGINE ERROR: %s\n' "$*" >&2; exit 1; }
+pass() { printf '[OK] %s\n' "$*"; }
+warn() { printf '[WARN] %s\n' "$*" >&2; }
+[ "$#" -gt 0 ] || { usage; exit 2; }
+ACTION=$1
+shift
+case "$ACTION" in
+  --help|-h|help) usage; exit 0 ;;
+  --version) printf 'Engine Runtime %s\n' "$VERSION"; exit 0 ;;
+  doctor|launch) ;;
+  *) fail "unknown command: $ACTION" ;;
+esac
+IMAGEFS=${ENGINE_IMAGEFS:-}
+BOX64=${ENGINE_BOX64:-}
+WINE=${ENGINE_WINE:-}
+GAME=${ENGINE_GAME:-}
+PREFIX=${WINEPREFIX:-}
+WINE_LIB=${ENGINE_WINE_LIB:-}
+DISPLAY_VALUE=${DISPLAY:-}
+PULSE_VALUE=${PULSE_SERVER:-}
+GAME_ARGS=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --imagefs) [ "$#" -ge 2 ] || fail "--imagefs requires a path"; IMAGEFS=$2; shift 2 ;;
+    --box64) [ "$#" -ge 2 ] || fail "--box64 requires a path"; BOX64=$2; shift 2 ;;
+    --wine) [ "$#" -ge 2 ] || fail "--wine requires a path"; WINE=$2; shift 2 ;;
+    --game) [ "$#" -ge 2 ] || fail "--game requires a path"; GAME=$2; shift 2 ;;
+    --prefix) [ "$#" -ge 2 ] || fail "--prefix requires a path"; PREFIX=$2; shift 2 ;;
+    --wine-lib) [ "$#" -ge 2 ] || fail "--wine-lib requires a path"; WINE_LIB=$2; shift 2 ;;
+    --display) [ "$#" -ge 2 ] || fail "--display requires a value"; DISPLAY_VALUE=$2; shift 2 ;;
+    --pulse) [ "$#" -ge 2 ] || fail "--pulse requires a value"; PULSE_VALUE=$2; shift 2 ;;
+    --) shift; GAME_ARGS="$*"; break ;;
+    *) fail "unknown option: $1" ;;
+  esac
+done
+[ -n "$IMAGEFS" ] || fail "ImageFS path is required (--imagefs)."
+[ -d "$IMAGEFS" ] || fail "ImageFS directory does not exist: $IMAGEFS"
+[ -d "$IMAGEFS/usr" ] || fail "ImageFS is incomplete: missing usr/."
+[ -d "$IMAGEFS/usr/lib" ] || fail "ImageFS is incomplete: missing usr/lib/."
+[ -d "$IMAGEFS/usr/bin" ] || fail "ImageFS is incomplete: missing usr/bin/."
+pass "ImageFS directory structure"
+[ -n "$BOX64" ] || fail "Box64 path is required (--box64)."
+[ -x "$BOX64" ] || fail "Box64 is missing or not executable: $BOX64"
+pass "Box64 executable"
+[ -n "$WINE" ] || fail "Wine/Proton launcher path is required (--wine)."
+[ -x "$WINE" ] || fail "Wine/Proton launcher is missing or not executable: $WINE"
+pass "Wine/Proton launcher"
+[ -n "$GAME" ] || fail "Windows executable path is required (--game)."
+[ -f "$GAME" ] || fail "Game executable does not exist: $GAME"
+[ -r "$GAME" ] || fail "Game executable is not readable: $GAME"
+case "$GAME" in
+  *.[eE][xX][eE]) ;;
+  *) warn "Game path does not end in .exe; continuing because some launch targets use wrappers." ;;
+esac
+pass "Game executable"
+HOST_ARCH=$(uname -m 2>/dev/null || printf unknown)
+case "$HOST_ARCH" in
+  aarch64|arm64) pass "ARM64 host ($HOST_ARCH)" ;;
+  *) fail "This runtime profile requires an ARM64 Android host; detected $HOST_ARCH." ;;
+esac
+[ -n "$DISPLAY_VALUE" ] || fail "No display server is configured. Start the Android display bridge and set DISPLAY."
+pass "Display endpoint configured ($DISPLAY_VALUE)"
+if [ -z "$PULSE_VALUE" ]; then
+  warn "No PulseAudio endpoint configured; game audio will not be available unless the host supplies another audio bridge."
+fi
+[ -n "$PREFIX" ] || PREFIX="$IMAGEFS/home/xuser/.wine"
+mkdir -p "$PREFIX" "$IMAGEFS/home/xuser" "$IMAGEFS/tmp"
+export HOME="$IMAGEFS/home/xuser"
+export USER=xuser
+export TMPDIR="$IMAGEFS/tmp"
+export WINEPREFIX="$PREFIX"
+export PREFIX="$IMAGEFS/usr"
+export DISPLAY="$DISPLAY_VALUE"
+export BOX64_DYNAREC=1
+export BOX64_NOBANNER=1
+# Mali/ARM64: do not force legacy low-address mmap32 behaviour.
+export BOX64_MMAP32=0
+export SDL_LINUX_JOYSTICK_CLASSIC=1
+export WINE_NO_DUPLICATE_EXPLORER=1
+if [ -n "$PULSE_VALUE" ]; then export PULSE_SERVER="$PULSE_VALUE"; fi
+LIB_PATH="$IMAGEFS/usr/lib"
+if [ -n "$WINE_LIB" ]; then
+  [ -d "$WINE_LIB" ] || fail "Wine library directory does not exist: $WINE_LIB"
+  LIB_PATH="$LIB_PATH:$WINE_LIB"
+fi
+if [ -n "${LD_LIBRARY_PATH:-}" ]; then LIB_PATH="$LIB_PATH:$LD_LIBRARY_PATH"; fi
+export LD_LIBRARY_PATH="$LIB_PATH"
+export BOX64_LD_LIBRARY_PATH="$LIB_PATH"
+pass "Runtime environment prepared"
+if [ "$ACTION" = doctor ]; then
+  printf 'Engine preflight completed. This verifies paths and host configuration only; it does not prove game compatibility.\n'
+  exit 0
+fi
+printf '[RUN] %s via Box64 + Wine/Proton\n' "$GAME"
+# Keep argument boundaries intact; do not evaluate user-provided strings.
+if [ -n "$GAME_ARGS" ]; then
+  # Shell-safe argument forwarding is handled by the positional list in the
+  # normal invocation path below; this branch refuses ambiguous string parsing.
+  fail "Pass game arguments through a wrapper; this launcher currently accepts the executable only."
+fi
+exec "$BOX64" "$WINE" "$GAME"
