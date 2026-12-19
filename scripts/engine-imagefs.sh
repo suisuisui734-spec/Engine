@@ -131,7 +131,7 @@ while IFS=' ' read -r expected relative extra || [ -n "${expected:-}${relative:-
   source_current=$OVERLAY
   while :; do
     case "$source_remaining" in
-      */*) source_component=\${source_remaining%%/*}; source_remaining=\${source_remaining#*/}; source_last=0 ;;
+      */*) source_component=${source_remaining%%/*}; source_remaining=${source_remaining#*/}; source_last=0 ;;
       *) source_component=$source_remaining; source_remaining=""; source_last=1 ;;
     esac
     [ -n "$source_component" ] || fail "Unsafe empty overlay source component in $relative."
