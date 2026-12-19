@@ -59,6 +59,8 @@ def download_archive(url: str, destination: Path, label: str) -> tuple[int, str,
     validate_download_url(url)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists() or destination.is_symlink():
+        raise BootstrapError(f"Download destination already exists; refusing to overwrite: {destination}")
     fd, temporary_name = tempfile.mkstemp(
         prefix=f".{destination.name}.engine-download-",
         suffix=".part",
@@ -95,7 +97,10 @@ def download_archive(url: str, destination: Path, label: str) -> tuple[int, str,
             raise BootstrapError(f"{label} download is empty.")
         if expected_length is not None and count != expected_length:
             raise BootstrapError(f"{label} download was truncated: expected {expected_length}, got {count}.")
-        temporary.replace(destination)
+        # Create the final name without replacing an existing caller-owned file.
+        # A hard link is atomic and fails if destination appeared during download.
+        os.link(temporary, destination)
+        temporary.unlink()
         print()
         return count, digest.hexdigest(), final_url
     except Exception:
