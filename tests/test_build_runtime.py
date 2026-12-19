@@ -15,11 +15,11 @@ class StageComponentFilesTests(unittest.TestCase):
             (component / "bin").mkdir(parents=True)
             payload = component / "bin" / "box64"
             payload.write_bytes(b"fake-box64")
-            payload.chmod(0o755)
+            payload.chmod(0o660)
             (component / "profile.json").write_text(
                 json.dumps({
                     "type": "Box64",
-                    "files": [{"source": "bin/box64", "target": "/usr/bin/box64"}],
+                    "files": [{"source": "bin/box64", "target": "${bindir}/box64"}],
                 }),
                 encoding="utf-8",
             )
