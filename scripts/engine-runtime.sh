@@ -13,7 +13,8 @@ Usage:
 Required:
   --imagefs DIR    Prepared Bionic ImageFS root
   --box64 FILE     ARM64 Box64 executable
-  --wine FILE      x86_64 Wine/Proton guest launcher (alternative to --proton-component)\n  --proton-component DIR  Extracted Proton package directory (uses bin/wine and lib/)
+  --wine FILE      x86_64 Wine/Proton guest launcher (alternative to --proton-component)
+  --proton-component DIR  Extracted Proton package directory (uses bin/wine and lib/)
   --game FILE      Windows executable (.exe)
 Options:
   --prefix DIR     Wine prefix (default: IMAGEFS/home/xuser/.wine)
