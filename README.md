@@ -96,18 +96,29 @@ Pinned manifest: https://github.com/utkarshdalal/GameNative/blob/2ff40e1829e9002
 The Engine build scripts are MIT-licensed. That license does not relicense GameNative or any downloaded third-party binary.
 
 
-## Verified Bionic ImageFS bootstrap
+## Bionic ImageFS provisioning
 
-The base ImageFS is now installable through `scripts/engine_imagefs_bootstrap.py`.
-It deliberately accepts a **local archive plus an explicit SHA-256 digest** rather than downloading the upstream archive itself. The pinned GameNative source identifies the Bionic archive URL but does not publish an authenticated digest for it, so Engine must not invent or silently trust one.
+The ImageFS bootstrap supports both local, caller-verified archives and a one-command upstream download:
 
-Run on a Python 3.12 host:
+```sh
+python3 scripts/engine_imagefs_bootstrap.py \
+  --download-upstream \
+  --destination /path/to/new-imagefs
+```
+
+This downloads the Bionic base archive from the pinned GameNative distribution endpoint and `extras.tzst` from its pinned container-files endpoint, then extracts both into a staging directory and atomically activates the result. It requires Python 3.12+, the `zstd` command, and network access. Download progress is printed for both archives. The destination must not already exist.
+
+**Integrity caveat:** the pinned upstream source does not publish independent SHA-256 values for either archive. In upstream-download mode, HTTPS/TLS authenticates the download endpoint and Engine records locally computed hashes in `engine-imagefs-provenance.json`; those local hashes detect later corruption but are not independent publisher signatures. For offline provisioning, pass local archives with explicit trusted digests:
 
 ```sh
 python3 scripts/engine_imagefs_bootstrap.py \
   --archive /path/to/imagefs_bionic.txz \
-  --sha256 <trusted-64-character-sha256> \
+  --sha256 <trusted-base-sha256> \
+  --extras-archive /path/to/extras.tzst \
+  --extras-sha256 <trusted-extras-sha256> \
   --destination /path/to/new-imagefs
 ```
 
-The destination must not already exist. The installer checks the digest before extraction, rejects unsafe archive paths and special files, uses Python's safe `data` extraction filter, enforces archive/member/unpacked-size limits, validates real `usr/bin` and `usr/lib` directories, and activates the extracted root atomically. It does not download or install the separate `extras.tzst` and `redirect.tzst` companion payloads; those remain pending provenance and integration work.
+The installer validates archive paths, duplicate entries, links, special files, member counts and unpacked-size limits; verifies local digests when supplied; extracts the Zstandard companion with the host `zstd` utility; checks the Bionic `usr/bin` and `usr/lib` skeleton; and restores executable modes for known helper files when present. Failed extraction removes staging data and does not activate a partial ImageFS.
+
+`redirect.tzst` is intentionally not downloaded or bundled. The pinned GameNative notices identify its `libredirect.so` component as proprietary and all-rights-reserved. Engine must implement any required compatibility behavior independently or obtain separate redistribution permission. This milestone provisions the Bionic base and extras only; it does not yet provide an Android-native installer, display/input bridge, audio bridge, or a successful game-launch test.
