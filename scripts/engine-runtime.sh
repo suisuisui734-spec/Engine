@@ -149,7 +149,10 @@ if [ -n "$WINE_LIB" ]; then
   append_box64_library_path "$WINE_LIB/wine/x86_64-unix"
 fi
 
-mkdir -p "$PREFIX" "$IMAGEFS/home/xuser" "$IMAGEFS/usr/tmp"
+# A missing or symlinked prefix must never be silently created/followed.
+[ -d "$PREFIX" ] && [ ! -L "$PREFIX" ] || fail "Wine prefix directory is missing or unsafe. Install the bundled prefix template first."
+[ -f "$PREFIX/system.reg" ] && [ ! -L "$PREFIX/system.reg" ] || fail "Wine prefix system.reg is missing or unsafe."
+mkdir -p "$IMAGEFS/home/xuser" "$IMAGEFS/usr/tmp"
 export HOME="$IMAGEFS/home/xuser"
 export USER=xuser
 export TMPDIR="$IMAGEFS/usr/tmp"
