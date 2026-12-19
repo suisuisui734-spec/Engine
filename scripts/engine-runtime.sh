@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # Engine - standalone runtime launcher for an already prepared Android/Bionic host.
 set -eu
-VERSION="0.3.0"
+VERSION="0.4.0"
 SELF_DIR=$(CDPATH= cd -P "$(dirname "$0")" && pwd)
 ENGINE_ROOT=$(CDPATH= cd -P "$SELF_DIR/.." && pwd)
 usage() {
@@ -19,6 +19,7 @@ Required:
 Options:
   --prefix DIR     Wine prefix (default: IMAGEFS/home/xuser/.wine)
   --wine-lib DIR   Additional Proton library directory
+  --box64-lib DIR  Additional x86_64 guest-library directory (repeatable)
   --display VALUE X11 display (defaults to DISPLAY from environment)
   --pulse VALUE    PulseAudio server (optional; audio host must already exist)
   --              Pass remaining arguments to the Windows executable
@@ -45,6 +46,7 @@ PROTON_COMPONENT=${ENGINE_PROTON_COMPONENT:-}
 GAME=${ENGINE_GAME:-}
 PREFIX=${WINEPREFIX:-}
 WINE_LIB=${ENGINE_WINE_LIB:-}
+BOX64_LIB_PATH=${ENGINE_BOX64_LD_LIBRARY_PATH:-${BOX64_LD_LIBRARY_PATH:-}}
 DISPLAY_VALUE=${DISPLAY:-}
 PULSE_VALUE=${PULSE_SERVER:-}
 while [ "$#" -gt 0 ]; do
@@ -56,6 +58,7 @@ while [ "$#" -gt 0 ]; do
     --game) [ "$#" -ge 2 ] || fail "--game requires a path"; GAME=$2; shift 2 ;;
     --prefix) [ "$#" -ge 2 ] || fail "--prefix requires a path"; PREFIX=$2; shift 2 ;;
     --wine-lib) [ "$#" -ge 2 ] || fail "--wine-lib requires a path"; WINE_LIB=$2; shift 2 ;;
+    --box64-lib) [ "$#" -ge 2 ] || fail "--box64-lib requires a path"; BOX64_LIB_PATH="${BOX64_LIB_PATH:+$BOX64_LIB_PATH:}$2"; shift 2 ;;
     --display) [ "$#" -ge 2 ] || fail "--display requires a value"; DISPLAY_VALUE=$2; shift 2 ;;
     --pulse) [ "$#" -ge 2 ] || fail "--pulse requires a value"; PULSE_VALUE=$2; shift 2 ;;
     --) shift; break ;;
@@ -122,6 +125,25 @@ if [ -z "$WINE_LIB" ] && [ -d "$WINE_ROOT/lib" ]; then
   WINE_LIB="$WINE_ROOT/lib"
 fi
 if [ -n "$WINE_LIB" ]; then WINE_LIB=$(abspath "$WINE_LIB"); fi
+
+# Box64's library path is exclusively for x86_64 guest ELF libraries. Keep
+# Android/Bionic ARM64 libraries in LD_LIBRARY_PATH, never in this variable.
+append_box64_library_path() {
+  candidate=$1
+  [ -d "$candidate" ] || return 0
+  candidate=$(CDPATH= cd -P "$candidate" && pwd)
+  case ":$BOX64_LIB_PATH:" in
+    *":$candidate:"*) ;;
+    *) BOX64_LIB_PATH="\${BOX64_LIB_PATH:+$BOX64_LIB_PATH:}$candidate" ;;
+  esac
+}
+append_box64_library_path "$IMAGEFS/usr/lib/x86_64-linux-gnu"
+append_box64_library_path "$IMAGEFS/lib/x86_64-linux-gnu"
+if [ -n "$WINE_LIB" ]; then
+  [ -d "$WINE_LIB" ] || fail "Wine library directory does not exist: $WINE_LIB"
+  append_box64_library_path "$WINE_LIB/wine/x86_64-unix"
+fi
+
 mkdir -p "$PREFIX" "$IMAGEFS/home/xuser" "$IMAGEFS/usr/tmp"
 export HOME="$IMAGEFS/home/xuser"
 export USER=xuser
@@ -152,7 +174,11 @@ if [ -n "$WINE_LIB" ]; then
 fi
 if [ -n "${LD_LIBRARY_PATH:-}" ]; then LIB_PATH="$LIB_PATH:$LD_LIBRARY_PATH"; fi
 export LD_LIBRARY_PATH="$LIB_PATH"
-export BOX64_LD_LIBRARY_PATH="$LIB_PATH"
+if [ -n "$BOX64_LIB_PATH" ]; then
+  export BOX64_LD_LIBRARY_PATH="$BOX64_LIB_PATH"
+else
+  unset BOX64_LD_LIBRARY_PATH
+fi
 pass "Runtime environment prepared"
 if [ "$ACTION" = doctor ]; then
   printf 'Engine preflight completed. This verifies paths and host configuration only; it does not prove game compatibility.\n'

@@ -13,7 +13,7 @@ rm -f /tmp/engine-doctor.out
 
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT HUP INT TERM
-mkdir -p "$tmpdir/imagefs/usr/bin" "$tmpdir/imagefs/usr/lib" "$tmpdir/imagefs/home/xuser/.wine" "$tmpdir/tools"
+mkdir -p "$tmpdir/imagefs/usr/bin" "$tmpdir/imagefs/usr/lib" "$tmpdir/imagefs/usr/lib/x86_64-linux-gnu" "$tmpdir/imagefs/home/xuser/.wine" "$tmpdir/tools" "$tmpdir/extra-x86-libs"
 printf 'registry' > "$tmpdir/imagefs/home/xuser/.wine/system.reg"
 cat > "$tmpdir/tools/uname" <<'EOF'
 #!/bin/sh
@@ -31,6 +31,7 @@ cat > "$tmpdir/tools/box64" <<'EOF'
   printf 'TMPDIR=%s\n' "$TMPDIR"
   printf 'PATH=%s\n' "$PATH"
   printf 'LD_LIBRARY_PATH=%s\n' "$LD_LIBRARY_PATH"
+  printf 'BOX64_LD_LIBRARY_PATH=%s\n' "$BOX64_LD_LIBRARY_PATH"
 } > "$ENGINE_LAUNCH_CAPTURE"
 EOF
 chmod +x "$tmpdir/tools/uname" "$tmpdir/tools/box64" "$tmpdir/tools/wine"
@@ -40,7 +41,7 @@ PATH="$tmpdir/tools:$PATH" ENGINE_LAUNCH_CAPTURE="$tmpdir/capture" sh "$SCRIPT" 
   --box64 "$tmpdir/tools/box64" \
   --wine "$tmpdir/tools/wine" \
   --game "$tmpdir/game sample.exe" \
-  --display :0 -- "argument one" "argument two" >/dev/null
+  --display :0 --box64-lib "$tmpdir/extra-x86-libs" -- "argument one" "argument two" >/dev/null
 grep -Fx "<$tmpdir/tools/wine>" "$tmpdir/capture" >/dev/null
 grep -Fx '<game sample.exe>' "$tmpdir/capture" >/dev/null
 grep -Fx '<argument one>' "$tmpdir/capture" >/dev/null
@@ -48,9 +49,16 @@ grep -Fx '<argument two>' "$tmpdir/capture" >/dev/null
 grep -Fx "PWD=$tmpdir" "$tmpdir/capture" >/dev/null
 grep -Fx "TMPDIR=$tmpdir/imagefs/usr/tmp" "$tmpdir/capture" >/dev/null
 grep -Fq ':/system/lib64' "$tmpdir/capture"
+grep -Fq "$tmpdir/imagefs/usr/lib/x86_64-linux-gnu" "$tmpdir/capture"
+grep -Fq "$tmpdir/extra-x86-libs" "$tmpdir/capture"
+grep -Fq "BOX64_LD_LIBRARY_PATH=" "$tmpdir/capture"
+if grep -Fq "BOX64_LD_LIBRARY_PATH=$tmpdir/imagefs/usr/lib:/system/lib64" "$tmpdir/capture"; then
+  echo "ARM64 libraries were incorrectly added to Box64 guest search path" >&2
+  exit 1
+fi
 
 # Resolve the pinned Proton component directly from its package root.
-mkdir -p "$tmpdir/proton/bin" "$tmpdir/proton/lib"
+mkdir -p "$tmpdir/proton/bin" "$tmpdir/proton/lib/wine/x86_64-unix"
 cat > "$tmpdir/proton/bin/wine" <<'EOF'
 #!/bin/sh
 exit 0
@@ -68,6 +76,7 @@ PATH="$tmpdir/tools:$PATH" ENGINE_LAUNCH_CAPTURE="$tmpdir/proton-capture" sh "$S
   --display :0 >/dev/null
 grep -Fx "<$tmpdir/proton/bin/wine>" "$tmpdir/proton-capture" >/dev/null
 grep -Fq "$tmpdir/proton/lib" "$tmpdir/proton-capture"
+grep -Fq "$tmpdir/proton/lib/wine/x86_64-unix" "$tmpdir/proton-capture"
 
 if sh "$SCRIPT" doctor \
   --imagefs "$tmpdir/imagefs" \

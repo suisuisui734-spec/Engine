@@ -60,3 +60,8 @@ activating the default prefix.
 ## Binary architecture contract
 
 The reproducible build inspects ELF64 headers before producing the runtime archive. Box64 must be little-endian AArch64 (ELF e_machine 183). The selected Proton Wine launcher must be little-endian x86_64 (e_machine 62), and its resolved symlink target must remain inside the Proton component directory. A package with the wrong ELF class, endianness, architecture, or an escaping Wine symlink is rejected before archive creation.
+
+
+## Host and guest library search paths
+
+The launcher keeps native Android/Bionic ARM64 locations in `LD_LIBRARY_PATH`. It builds `BOX64_LD_LIBRARY_PATH` separately from x86_64 guest-library locations found in ImageFS multiarch directories and Proton's `lib/wine/x86_64-unix` folder. Extra guest paths can be supplied with repeatable `--box64-lib` arguments or the `ENGINE_BOX64_LD_LIBRARY_PATH` environment variable. ARM64 system paths such as `/system/lib64` are never appended to Box64's x86_64 library path.
