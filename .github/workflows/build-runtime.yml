@@ -46,6 +46,29 @@ jobs:
             --profile profiles/mediatek-mali-g57.json \
             --output-dir dist
 
+      - name: Validate final runtime archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t archives < <(find dist -maxdepth 1 -type f -name '*.tar.zst' -print)
+          [[ "${#archives[@]}" -eq 1 ]] || { echo "Expected exactly one runtime archive, found ${#archives[@]}"; exit 1; }
+          archive="${archives[0]}"
+          checksum="${archive}.sha256"
+          [[ -s "$checksum" ]] || { echo "Missing runtime SHA-256 file: $checksum"; exit 1; }
+          (cd "$(dirname "$archive")" && sha256sum -c "$(basename "$checksum")")
+          zstd -t "$archive"
+          members="${archive}.members"
+          tar --zstd -tf "$archive" > "$members"
+          [[ -s "$members" ]] || { echo "Runtime archive is empty"; exit 1; }
+          grep -Fxq 'runtime/bin/engine' "$members"
+          grep -Fxq 'runtime/bin/engine-imagefs' "$members"
+          grep -Fxq 'runtime/runtime-manifest.json' "$members"
+          if awk -F/ '{ for (i = 1; i <= NF; i++) if ($i == "__MACOSX" || $i ~ /^\\._/) { print "Forbidden macOS metadata: " $0; bad = 1 } } END { exit bad ? 0 : 1 }' "$members"; then
+            echo "Runtime archive contains macOS metadata"
+            exit 1
+          fi
+          rm -f "$members"
+
       - name: Upload runtime archive
         uses: actions/upload-artifact@v4
         with:
