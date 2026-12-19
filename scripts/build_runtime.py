@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import lzma
+import os
 import shutil
 import subprocess
 import sys
