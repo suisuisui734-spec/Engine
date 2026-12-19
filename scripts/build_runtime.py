@@ -447,8 +447,8 @@ def build(profile_path: Path, output_dir: Path) -> Path:
         (licenses / "LICENSE").write_bytes(fetch_upstream_text("LICENSE"))
         (licenses / "THIRD_PARTY_NOTICES").write_bytes(fetch_upstream_text("THIRD_PARTY_NOTICES"))
         (licenses / "SOURCE.txt").write_text(
-            "GameNative source revision: " + GAME_NATIVE_REF + "\\n"
-            "https://github.com/utkarshdalal/GameNative\\n",
+            "GameNative source revision: " + GAME_NATIVE_REF + "\n"
+            "https://github.com/utkarshdalal/GameNative\n",
             encoding="utf-8",
         )
 
